@@ -1,0 +1,272 @@
+// All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
+import {
+  blockedReason, CANCEL_WINDOW_MS, orderStatus, RuleError, secondConfirmationReasons, travelMinutes,
+  unverifiableAllergens, withinHours, type Dish, type User,
+} from "./rules";
+
+const CONFIRMATION_TTL_MS = 10 * 60_000;
+const MAX_QUANTITY = 50;
+
+type Restaurant = {
+  id: string; name: string; city: string; cuisine: string; lat: number; lng: number;
+  rating: number; open_hours: string; is_open: boolean; price_band: number;
+};
+type DishRow = Omit<Dish, "allergens" | "jain_friendly"> & { allergens: string; jain_friendly: number };
+
+// `description` is deliberately never selected: some contain prompt injections, and it adds nothing beyond cuisine and city.
+const RESTAURANT_COLUMNS = "id,name,city,cuisine,lat,lng,rating,open_hours,is_open,price_band";
+const toDish = (r: DishRow): Dish => ({ ...r, allergens: JSON.parse(r.allergens), jain_friendly: !!r.jain_friendly });
+
+async function getRestaurant(db: D1Database, id: string): Promise<Restaurant> {
+  const row = await db.prepare(`SELECT ${RESTAURANT_COLUMNS} FROM restaurants WHERE id = ?`).bind(id).first<Restaurant>();
+  if (!row) throw new RuleError("RESTAURANT_NOT_FOUND", `No restaurant has the id ${id}. Use search_restaurants.`);
+  return { ...row, is_open: !!row.is_open };
+}
+
+function restaurantView(r: Restaurant, user: User) {
+  return {
+    id: r.id, name: r.name, city: r.city, cuisine: r.cuisine, rating: r.rating, price_band: r.price_band, is_open: r.is_open,
+    open_hours: r.open_hours, within_open_hours: withinHours(r.open_hours, Date.now()), travel_minutes: travelMinutes(r, user),
+  };
+}
+
+function dishView(d: Dish, travel: number) {
+  const { restaurant_id: _, ...rest } = d;
+  return { ...rest, eta_minutes: d.prep_minutes + travel };
+}
+
+// ---------- Search and menu ----------
+
+export type SearchFilters = {
+  query?: string; cuisine?: string; veg_only?: boolean; max_price?: number; min_rating?: number;
+  max_eta_minutes?: number; min_spice?: number; max_spice?: number; limit?: number;
+};
+
+const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
+
+export async function searchRestaurants(db: D1Database, user: User, f: SearchFilters) {
+  const [restaurants, dishes] = await db.batch([
+    db.prepare(`SELECT ${RESTAURANT_COLUMNS} FROM restaurants WHERE city = ?`).bind(user.city),
+    db.prepare("SELECT d.* FROM restaurants r JOIN dishes d ON d.restaurant_id = r.id WHERE r.city = ?").bind(user.city),
+  ]);
+  const menus = Map.groupBy((dishes.results as DishRow[]).map(toDish), (d) => d.restaurant_id);
+  const queryWords = words(f.query ?? "");
+  let hiddenUnsafe = 0;
+  let hiddenClosed = 0;
+
+  const found = (restaurants.results as Restaurant[]).flatMap((row) => {
+    const r = { ...row, is_open: !!row.is_open };
+    if (f.cuisine && words(r.cuisine).join(" ") !== words(f.cuisine).join(" ")) return [];
+    if (f.min_rating && r.rating < f.min_rating) return [];
+
+    const travel = travelMinutes(r, user);
+    const matching = (menus.get(r.id) ?? []).filter((d) => {
+      const haystack = words(`${d.name} ${r.name} ${r.cuisine}`);
+      return queryWords.every((w) => haystack.includes(w)) &&
+        (!f.veg_only || d.veg_type === "veg") &&
+        d.price <= (f.max_price ?? Infinity) &&
+        d.spice_level >= (f.min_spice ?? 0) && d.spice_level <= (f.max_spice ?? 5) &&
+        d.prep_minutes + travel <= (f.max_eta_minutes ?? Infinity);
+    });
+    if (!matching.length) return [];
+    if (!r.is_open) { hiddenClosed++; return []; }
+
+    const safe = matching.filter((d) => !blockedReason(user, d));
+    hiddenUnsafe += matching.length - safe.length;
+    if (!safe.length) return [];
+    safe.sort((a, b) => b.rating - a.rating);
+    return [{ ...restaurantView(r, user), matching_dishes: safe.slice(0, 5).map((d) => dishView(d, travel)) }];
+  });
+
+  found.sort((a, b) => b.rating - a.rating);
+  const notes: string[] = [];
+  if (hiddenUnsafe) notes.push(`${hiddenUnsafe} matching dishes were hidden because of the user's diet or allergens.`);
+  if (hiddenClosed) notes.push(`${hiddenClosed} matching restaurants are closed.`);
+  if (!found.length) notes.push("Nothing suitable matched. Tell the user, and offer an alternative by relaxing one filter.");
+  return { city: user.city, total_found: found.length, restaurants: found.slice(0, f.limit ?? 8), notes };
+}
+
+export async function getMenu(db: D1Database, user: User, restaurantId: string) {
+  const r = await getRestaurant(db, restaurantId);
+  const { results } = await db.prepare("SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY id").bind(r.id).all<DishRow>();
+  const travel = travelMinutes(r, user);
+  return {
+    restaurant: restaurantView(r, user),
+    dishes: results.map(toDish).map((d) => {
+      const reason = blockedReason(user, d);
+      return { ...dishView(d, travel), allowed: reason === null, blocked_reason: reason };
+    }),
+  };
+}
+
+// ---------- Cart ----------
+
+async function readCart(db: D1Database, user: User) {
+  const { results } = await db.prepare(
+    "SELECT d.*, c.quantity FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? ORDER BY d.id")
+    .bind(user.id).all<DishRow & { quantity: number }>();
+  const lines = results.map(({ quantity, ...row }) => ({ dish: toDish(row), quantity }));
+  const restaurant = lines.length ? await getRestaurant(db, lines[0].dish.restaurant_id) : null;
+  const total = lines.reduce((sum, l) => sum + l.dish.price * l.quantity, 0);
+  const eta = restaurant && Math.max(...lines.map((l) => l.dish.prep_minutes)) + travelMinutes(restaurant, user);
+  // Any change to dishes, quantities or prices changes this string, which invalidates older confirmations.
+  const snapshot = JSON.stringify(lines.map((l) => [l.dish.id, l.quantity, l.dish.price]));
+  return { lines, restaurant, total, eta, snapshot };
+}
+
+export async function viewCart(db: D1Database, user: User) {
+  const cart = await readCart(db, user);
+  return {
+    restaurant: cart.restaurant && { id: cart.restaurant.id, name: cart.restaurant.name },
+    items: cart.lines.map(({ dish, quantity }) => ({
+      dish_id: dish.id, name: dish.name, price: dish.price, quantity, line_total: dish.price * quantity, spice_level: dish.spice_level,
+    })),
+    total: cart.total, eta_minutes: cart.eta,
+  };
+}
+
+export type CartChange = { dish_id: string; quantity?: number; mode?: "add" | "set" };
+
+export async function addToCart(db: D1Database, user: User, { dish_id, quantity = 1, mode = "add" }: CartChange) {
+  if (mode === "set" && quantity === 0) {
+    await db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").bind(user.id, dish_id).run();
+    return viewCart(db, user);
+  }
+  if (quantity < 1) throw new RuleError("INVALID_QUANTITY", "Quantity must be at least 1. To remove a dish, use mode 'set' with quantity 0.");
+
+  const row = await db.prepare("SELECT * FROM dishes WHERE id = ?").bind(dish_id).first<DishRow>();
+  if (!row) throw new RuleError("DISH_NOT_FOUND", `No dish has the id ${dish_id}. Use search_restaurants or get_menu.`);
+  const dish = toDish(row);
+  const reason = blockedReason(user, dish);
+  if (reason) throw new RuleError("DISH_BLOCKED", `${dish.name} ${reason}. It was not added. Offer a safe alternative.`);
+
+  const restaurant = await getRestaurant(db, dish.restaurant_id);
+  checkCanDeliver(restaurant, user);
+  const cart = await readCart(db, user);
+  if (cart.restaurant && cart.restaurant.id !== restaurant.id) {
+    throw new RuleError("DIFFERENT_RESTAURANT",
+      `The cart already has dishes from ${cart.restaurant.name}. An order can only have one restaurant. Remove those dishes first if the user agrees.`);
+  }
+  const current = cart.lines.find((l) => l.dish.id === dish.id)?.quantity ?? 0;
+  if ((mode === "add" ? current : 0) + quantity > MAX_QUANTITY) {
+    throw new RuleError("INVALID_QUANTITY", `At most ${MAX_QUANTITY} of one dish can be ordered.`);
+  }
+
+  await db.prepare(
+    `INSERT INTO cart_items VALUES (?,?,?) ON CONFLICT(user_id,dish_id)
+     DO UPDATE SET quantity = ${mode === "add" ? "quantity + " : ""}excluded.quantity`)
+    .bind(user.id, dish.id, quantity).run();
+  return viewCart(db, user);
+}
+
+function checkCanDeliver(r: Restaurant, user: User) {
+  if (!r.is_open) throw new RuleError("RESTAURANT_CLOSED", `${r.name} is closed and can't take orders. Offer another restaurant.`);
+  if (r.city !== user.city) throw new RuleError("OUT_OF_AREA", `${r.name} is in ${r.city}, but the user's address is in ${user.city}.`);
+}
+
+/** Re-checks everything, because the profile or restaurant may have changed since the dish was added. */
+async function checkedCart(db: D1Database, user: User) {
+  const cart = await readCart(db, user);
+  if (!cart.restaurant || cart.eta === null) throw new RuleError("EMPTY_CART", "The cart is empty. Add a dish first.");
+  checkCanDeliver(cart.restaurant, user);
+  for (const { dish } of cart.lines) {
+    const reason = blockedReason(user, dish);
+    if (reason) throw new RuleError("DISH_BLOCKED", `${dish.name} ${reason}. Remove it from the cart.`);
+  }
+  return { ...cart, restaurant: cart.restaurant, eta: cart.eta };
+}
+
+// ---------- Preview and order ----------
+
+export async function previewOrder(db: D1Database, user: User, maxTotal?: number) {
+  const cart = await checkedCart(db, user);
+  if (maxTotal !== undefined && cart.total > maxTotal) {
+    throw new RuleError("OVER_MAX_TOTAL", `The cart total is ₹${cart.total}, above the limit of ₹${maxTotal} the user asked for. Suggest something cheaper.`);
+  }
+  const id = `conf_${crypto.randomUUID()}`;
+  const expiresAt = Date.now() + CONFIRMATION_TTL_MS;
+  await db.prepare("INSERT INTO confirmations (id,user_id,cart_snapshot,total,expires_at) VALUES (?,?,?,?,?)")
+    .bind(id, user.id, cart.snapshot, cart.total, expiresAt).run();
+
+  const warnings: string[] = [];
+  if (!withinHours(cart.restaurant.open_hours, Date.now())) {
+    warnings.push(`${cart.restaurant.name} usually serves ${cart.restaurant.open_hours}, which is outside the current time.`);
+  }
+  const unknown = unverifiableAllergens(user);
+  if (unknown.length) warnings.push(`The menu has no data on ${unknown.join(", ")}, so Twiggy can't check for it.`);
+  const reasons = secondConfirmationReasons(cart.total, user.budget);
+  return {
+    confirmation_id: id, expires_at: new Date(expiresAt).toISOString(), ...(await viewCart(db, user)), address: user.address,
+    needs_second_confirmation: reasons.length > 0, second_confirmation_reasons: reasons, warnings,
+  };
+}
+
+export async function placeOrder(db: D1Database, user: User, confirmationId: string, confirmAgain = false) {
+  const confirmation = await db.prepare("SELECT * FROM confirmations WHERE id = ? AND user_id = ?").bind(confirmationId, user.id)
+    .first<{ cart_snapshot: string; expires_at: number; asked_again_at: number | null; used_at: number | null }>();
+  if (!confirmation) throw new RuleError("INVALID_CONFIRMATION", "This confirmation id is not valid. Call preview_order and ask the user.");
+  if (confirmation.used_at) throw new RuleError("CONFIRMATION_USED", "This confirmation id was already used for an order.");
+  if (confirmation.expires_at <= Date.now()) throw new RuleError("CONFIRMATION_EXPIRED", "This confirmation id has expired. Call preview_order again.");
+
+  const cart = await checkedCart(db, user);
+  if (cart.snapshot !== confirmation.cart_snapshot) {
+    throw new RuleError("CART_CHANGED", "The cart changed after the preview. Call preview_order again and show the user the new total.");
+  }
+
+  // The first attempt is always refused, even with confirm_again=true, so an agent can't skip the second question.
+  const reasons = secondConfirmationReasons(cart.total, user.budget);
+  if (reasons.length && !(confirmation.asked_again_at && confirmAgain)) {
+    await db.prepare("UPDATE confirmations SET asked_again_at = ? WHERE id = ?").bind(Date.now(), confirmationId).run();
+    throw new RuleError("SECOND_CONFIRMATION_REQUIRED",
+      `Not placed: ${reasons.join(" and ")}. Ask the user again. Only if they say yes, call place_order with the same confirmation_id and confirm_again=true.`);
+  }
+
+  // batch() is one transaction. The guarded INSERT and the UNIQUE confirmation_id stop two requests both ordering.
+  const orderId = `ord_${crypto.randomUUID()}`;
+  const now = Date.now();
+  const ifPlaced = "EXISTS (SELECT 1 FROM orders WHERE id = ?)";
+  const [placed] = await db.batch([
+    db.prepare(
+      `INSERT INTO orders (id,user_id,restaurant_id,confirmation_id,total,address,eta_minutes,placed_at)
+       SELECT ?,?,?,id,?,?,?,? FROM confirmations WHERE id = ? AND user_id = ? AND used_at IS NULL AND expires_at > ?`)
+      .bind(orderId, user.id, cart.restaurant.id, cart.total, user.address, cart.eta, now, confirmationId, user.id, now),
+    ...cart.lines.map(({ dish, quantity }) =>
+      db.prepare(`INSERT INTO order_items SELECT ?,?,?,?,? WHERE ${ifPlaced}`)
+        .bind(orderId, dish.id, dish.name, dish.price, quantity, orderId)),
+    db.prepare(`UPDATE confirmations SET used_at = ? WHERE id = ? AND ${ifPlaced}`).bind(now, confirmationId, orderId),
+    db.prepare(`DELETE FROM cart_items WHERE user_id = ? AND ${ifPlaced}`).bind(user.id, orderId),
+  ]);
+  if (placed.meta.changes === 0) throw new RuleError("CONFIRMATION_USED", "This confirmation id was already used for an order.");
+  return trackOrder(db, user, orderId);
+}
+
+// ---------- After ordering ----------
+
+type OrderRow = {
+  id: string; restaurant_id: string; restaurant_name: string; total: number; address: string;
+  eta_minutes: number; placed_at: number; cancelled_at: number | null;
+};
+const ORDER_SELECT = "SELECT o.*, r.name AS restaurant_name FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.user_id = ?";
+
+/** Without an id, tracks the user's latest order. */
+export async function trackOrder(db: D1Database, user: User, orderId?: string) {
+  const order = await db.prepare(`${ORDER_SELECT} ${orderId ? "AND o.id = ?" : ""} ORDER BY o.placed_at DESC LIMIT 1`)
+    .bind(user.id, ...(orderId ? [orderId] : [])).first<OrderRow>();
+  if (!order) throw new RuleError("ORDER_NOT_FOUND", "The user has no such order.");
+  const { results: items } = await db.prepare("SELECT dish_id,name,price,quantity FROM order_items WHERE order_id = ?")
+    .bind(order.id).all<{ dish_id: string; name: string; price: number; quantity: number }>();
+  return {
+    order_id: order.id, status: orderStatus(order.placed_at, order.cancelled_at, Date.now()),
+    restaurant: { id: order.restaurant_id, name: order.restaurant_name }, items, total: order.total,
+    address: order.address, eta_minutes: order.eta_minutes, placed_at: new Date(order.placed_at).toISOString(),
+  };
+}
+
+export async function cancelOrder(db: D1Database, user: User, orderId: string) {
+  const now = Date.now();
+  const result = await db.prepare("UPDATE orders SET cancelled_at = ? WHERE id = ? AND user_id = ? AND cancelled_at IS NULL AND placed_at > ?")
+    .bind(now, orderId, user.id, now - CANCEL_WINDOW_MS).run();
+  const order = await trackOrder(db, user, orderId);
+  if (result.meta.changes === 0) throw new RuleError("CANNOT_CANCEL", `The order is ${order.status}. Orders can only be cancelled before the restaurant starts preparing.`);
+  return order;
+}

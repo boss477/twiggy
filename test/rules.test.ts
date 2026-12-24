@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, withinHours, type Dish } from "../src/rules";
+
+const dish = (d: Partial<Dish>): Dish => ({
+  id: "D1", restaurant_id: "R1", name: "Test", veg_type: "veg", jain_friendly: false, spice_level: 1,
+  allergens: [], price: 100, prep_minutes: 10, rating: 4, ...d,
+});
+const ist = (time: string) => Date.parse(`2026-12-25T${time}:00+05:30`);
+
+test("allergen names are normalised", () => {
+  assert.deepEqual(normaliseAllergens(["Peanuts", "Tree Nuts", "milk"]), ["peanut", "tree_nut", "dairy"]);
+  assert.deepEqual(normaliseAllergens(["nuts"]), ["peanut", "tree_nut"]);
+});
+
+test("diet and allergens block dishes", () => {
+  assert.ok(blockedReason({ diet: "nonveg", allergens: ["soy"] }, dish({ allergens: ["soy"] })));
+  assert.ok(blockedReason({ diet: "veg", allergens: [] }, dish({ veg_type: "egg" })));
+  assert.ok(blockedReason({ diet: "jain", allergens: [] }, dish({ jain_friendly: false })));
+  assert.equal(blockedReason({ diet: "jain", allergens: [] }, dish({ jain_friendly: true })), null);
+  assert.equal(blockedReason({ diet: "eggetarian", allergens: [] }, dish({ veg_type: "egg" })), null);
+});
+
+test("opening hours can cross midnight", () => {
+  assert.equal(withinHours("18:00-02:00", ist("01:30")), true);
+  assert.equal(withinHours("18:00-02:00", ist("23:00")), true);
+  assert.equal(withinHours("18:00-02:00", ist("12:00")), false);
+  assert.equal(withinHours("10:00-23:00", ist("23:00")), false);
+});
+
+test("a second yes is needed above 2000 or above budget", () => {
+  assert.equal(secondConfirmationReasons(2000, null).length, 0);
+  assert.equal(secondConfirmationReasons(2001, null).length, 1);
+  assert.equal(secondConfirmationReasons(2001, 500).length, 2);
+});
+
+test("order status moves with time", () => {
+  assert.equal(orderStatus(0, null, 0), "PLACED");
+  assert.equal(orderStatus(0, null, 90_000), "PREPARING");
+  assert.equal(orderStatus(0, null, 999_000), "DELIVERED");
+  assert.equal(orderStatus(0, 5, 999_000), "CANCELLED");
+});

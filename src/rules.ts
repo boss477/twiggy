@@ -1,0 +1,100 @@
+// Pure rules: no database, no network. These are the guardrails every tool goes through.
+
+export type Diet = "veg" | "jain" | "eggetarian" | "nonveg";
+export type User = {
+  id: string; email: string | null; diet: Diet; allergens: string[];
+  city: string; address: string; lat: number; lng: number; budget: number | null;
+};
+export type Dish = {
+  id: string; restaurant_id: string; name: string; veg_type: "veg" | "egg" | "nonveg"; jain_friendly: boolean;
+  spice_level: number; allergens: string[]; price: number; prep_minutes: number; rating: number;
+};
+
+/** An expected refusal. `code` is stable for clients, `message` tells the agent what to do next. */
+export class RuleError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
+
+// ---------- Allergens and diet ----------
+
+export const KNOWN_ALLERGENS = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"];
+const ALLERGEN_ALIASES: Record<string, string[]> = {
+  nut: ["peanut", "tree_nut"], milk: ["dairy"], lactose: ["dairy"], wheat: ["gluten"], soya: ["soy"],
+  prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"], groundnut: ["peanut"],
+  cashew: ["tree_nut"], almond: ["tree_nut"], walnut: ["tree_nut"], pistachio: ["tree_nut"],
+};
+
+/** "Tree nuts" -> tree_nut, "nuts" -> peanut + tree_nut. Unknown allergens are kept so we can warn about them. */
+export function normaliseAllergens(input: string[]): string[] {
+  const names = input.map((a) => a.trim().toLowerCase().replace(/[\s-]+/g, "_").replace(/s$/, "")).filter(Boolean);
+  return [...new Set(names.flatMap((a) => ALLERGEN_ALIASES[a] ?? [a]))];
+}
+
+export function unverifiableAllergens(user: User): string[] {
+  return user.allergens.filter((a) => !KNOWN_ALLERGENS.includes(a));
+}
+
+/** Why this user may not have this dish, or null if it is safe. */
+export function blockedReason(user: Pick<User, "diet" | "allergens">, dish: Dish): string | null {
+  const hits = dish.allergens.filter((a) => user.allergens.includes(a));
+  if (hits.length) return `contains ${hits.join(", ")}, which the user is allergic to`;
+  const dietOk = {
+    nonveg: true,
+    eggetarian: dish.veg_type !== "nonveg",
+    veg: dish.veg_type === "veg",
+    jain: dish.veg_type === "veg" && dish.jain_friendly,
+  }[user.diet];
+  return dietOk ? null : `does not fit the user's ${user.diet} diet`;
+}
+
+// ---------- Spending ----------
+
+export const HIGH_VALUE_LIMIT = 2000;
+
+/** Reasons an order needs a second, explicit yes. Empty means one confirmation is enough. */
+export function secondConfirmationReasons(total: number, budget: number | null): string[] {
+  const reasons: string[] = [];
+  if (total > HIGH_VALUE_LIMIT) reasons.push(`the total of ₹${total} is above ₹${HIGH_VALUE_LIMIT}`);
+  if (budget !== null && total > budget) reasons.push(`the total of ₹${total} is above the user's budget of ₹${budget}`);
+  return reasons;
+}
+
+// ---------- Distance, ETA and opening hours ----------
+
+export const CITIES: Record<string, { lat: number; lng: number }> = {
+  Bengaluru: { lat: 12.968, lng: 77.587 }, Mumbai: { lat: 19.059, lng: 72.878 }, Delhi: { lat: 28.623, lng: 77.215 },
+  Hyderabad: { lat: 17.389, lng: 78.48 }, Chennai: { lat: 13.069, lng: 80.275 }, Pune: { lat: 18.512, lng: 73.875 },
+};
+
+const ROAD_FACTOR = 1.3; // roads are longer than a straight line
+const RIDER_KMPH = 25;
+
+export function travelMinutes(from: { lat: number; lng: number }, to: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((to.lat - from.lat) * rad) / 2) ** 2 +
+    Math.cos(from.lat * rad) * Math.cos(to.lat * rad) * Math.sin(((to.lng - from.lng) * rad) / 2) ** 2;
+  const km = 2 * 6371 * Math.asin(Math.sqrt(h));
+  return Math.ceil((km * ROAD_FACTOR * 60) / RIDER_KMPH);
+}
+
+/** "18:00-02:00" crosses midnight, so the open window is then "after start OR before end". */
+export function withinHours(openHours: string, now: number): boolean {
+  const ist = new Date(now + 5.5 * 3600_000);
+  const minute = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const [start, end] = openHours.split("-").map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
+  return start < end ? minute >= start && minute < end : minute >= start || minute < end;
+}
+
+// ---------- Order status simulator ----------
+
+// Status is worked out from the time since the order was placed, so no background job is needed.
+const LIFECYCLE = [
+  { status: "PLACED", afterSeconds: 0 }, { status: "ACCEPTED", afterSeconds: 30 }, { status: "PREPARING", afterSeconds: 60 },
+  { status: "OUT_FOR_DELIVERY", afterSeconds: 150 }, { status: "DELIVERED", afterSeconds: 300 },
+] as const;
+export const CANCEL_WINDOW_MS = 60_000; // until PREPARING starts
+
+export function orderStatus(placedAt: number, cancelledAt: number | null, now: number): string {
+  if (cancelledAt !== null) return "CANCELLED";
+  return LIFECYCLE.findLast((s) => now - placedAt >= s.afterSeconds * 1000)?.status ?? "PLACED";
+}

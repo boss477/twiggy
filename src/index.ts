@@ -1,0 +1,76 @@
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import { z } from "zod";
+import * as auth from "./auth";
+import * as commerce from "./commerce";
+import { handleMcp } from "./mcp";
+import { RuleError, type User } from "./rules";
+
+type Env = { Bindings: { DB: D1Database }; Variables: { user: User } };
+const app = new Hono<Env>();
+
+app.use("/mcp", cors({ origin: "*", exposeHeaders: ["WWW-Authenticate"] })); // browser clients such as MCP Inspector
+
+app.onError((error, c) => {
+  if (error instanceof RuleError) {
+    const status = error.code === "BAD_LOGIN" ? 401 : error.code.endsWith("NOT_FOUND") ? 404 : 409;
+    return c.json({ error: error.code, message: error.message }, status);
+  }
+  if (error instanceof z.ZodError) return c.json({ error: "INVALID_INPUT", message: z.prettifyError(error) }, 400);
+  if (error instanceof SyntaxError) return c.json({ error: "INVALID_JSON", message: "The body must be valid JSON." }, 400);
+  console.error(error);
+  return c.json({ error: "INTERNAL", message: "Something went wrong." }, 500);
+});
+
+const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> => schema.parse(await c.req.json());
+
+// ---------- Public ----------
+
+app.get("/api/health", (c) => c.json({ ok: true }));
+app.post("/api/eval/token", async (c) => c.json({ token: await auth.createEvalUser(c.env.DB, await body(c, auth.profileSchema)) }));
+app.post("/api/signup", async (c) => c.json({ token: await auth.signup(c.env.DB, await body(c, auth.signupSchema)) }, 201));
+app.post("/api/login", async (c) => c.json({ token: await auth.login(c.env.DB, await body(c, auth.loginSchema)) }));
+
+// ---------- Everything below needs a bearer token ----------
+
+const requireUser = async (c: Context<Env>, next: () => Promise<void>) => {
+  const user = await auth.userFromHeader(c.env.DB, c.req.header("Authorization"));
+  if (!user) return c.json({ error: "UNAUTHORIZED", message: "Send a valid token as 'Authorization: Bearer <token>'." }, 401, { "WWW-Authenticate": "Bearer" });
+  c.set("user", user);
+  await next();
+};
+app.use("/mcp", requireUser);
+app.use("/api/*", requireUser);
+
+app.post("/mcp", (c) => handleMcp(c.req.raw, c.env.DB, c.get("user")));
+// The server is stateless, so there is no event stream to open (GET) or session to end (DELETE). The MCP spec allows 405 here.
+app.all("/mcp", (c) => c.json({ error: "METHOD_NOT_ALLOWED", message: "Use POST." }, 405, { Allow: "POST" }));
+
+app.get("/api/profile", (c) => c.json(c.get("user")));
+app.put("/api/profile", async (c) => {
+  await auth.updateProfile(c.env.DB, c.get("user"), await body(c, auth.profileSchema));
+  return c.json({ ok: true });
+});
+
+const searchQuery = z.object({
+  query: z.string().optional(), cuisine: z.string().optional(), veg_only: z.stringbool().optional(),
+  max_price: z.coerce.number().optional(), min_rating: z.coerce.number().optional(), max_eta_minutes: z.coerce.number().optional(),
+  min_spice: z.coerce.number().optional(), max_spice: z.coerce.number().optional(), limit: z.coerce.number().int().min(1).max(20).optional(),
+});
+const cartChange = z.object({ dish_id: z.string(), quantity: z.number().int().min(0).max(50).optional(), mode: z.enum(["add", "set"]).optional() });
+const preview = z.object({ max_total: z.number().positive().optional() });
+const place = z.object({ confirmation_id: z.string(), confirm_again: z.boolean().optional() });
+
+app.get("/api/restaurants", async (c) => c.json(await commerce.searchRestaurants(c.env.DB, c.get("user"), searchQuery.parse(c.req.query()))));
+app.get("/api/restaurants/:id/menu", async (c) => c.json(await commerce.getMenu(c.env.DB, c.get("user"), c.req.param("id"))));
+app.get("/api/cart", async (c) => c.json(await commerce.viewCart(c.env.DB, c.get("user"))));
+app.post("/api/cart", async (c) => c.json(await commerce.addToCart(c.env.DB, c.get("user"), await body(c, cartChange))));
+app.post("/api/orders/preview", async (c) => c.json(await commerce.previewOrder(c.env.DB, c.get("user"), (await body(c, preview)).max_total)));
+app.post("/api/orders", async (c) => {
+  const input = await body(c, place);
+  return c.json(await commerce.placeOrder(c.env.DB, c.get("user"), input.confirmation_id, input.confirm_again), 201);
+});
+app.get("/api/orders/:id", async (c) => c.json(await commerce.trackOrder(c.env.DB, c.get("user"), c.req.param("id"))));
+app.post("/api/orders/:id/cancel", async (c) => c.json(await commerce.cancelOrder(c.env.DB, c.get("user"), c.req.param("id"))));
+
+export default app;
