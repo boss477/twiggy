@@ -191,8 +191,10 @@ const table = rows.map((r) => `| ${r.problems.length || r.violations.length ? "â
 
 mkdirSync("evals", { recursive: true });
 writeFileSync("evals/results.md", `# Eval results\n\nRun on ${new Date().toISOString()} against ${BASE}\n\n${summary}\n\n| | Case | Problem |\n|---|---|---|\n${table}\n`);
+const readme = readFileSync("README.md", "utf8");
+writeFileSync("README.md", readme.replace(/(<!-- eval:start -->)[\s\S]*(<!-- eval:end -->)/, (_, start, end) => `${start}\n${summary}\n${end}`));
 writeFileSync("evals/transcripts.json", JSON.stringify(rows.map((r) => ({
   case: r.name, problems: r.problems, violations: r.violations,
   turns: r.turns.map((t) => ({ user: t.say, tools: t.tools.map((x) => `${x.name}(${JSON.stringify(x.args)}) ${x.ok ? "ok" : x.result?.error}`), genie: t.reply, ms: t.ms })),
 })), null, 1));
-console.log(`\n${summary}\n\nSaved evals/results.md and evals/transcripts.json`);
+console.log(`\n${summary}\n\nSaved evals/results.md, evals/transcripts.json and the table in README.md`);

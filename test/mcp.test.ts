@@ -130,3 +130,9 @@ test("null optional fields and descriptive words don't break a search", async ()
   assert.ok(found.total_found > 0);
   assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => d.spice_level >= 3)));
 });
+
+test("'vegan' in a search means veg and dairy-free, not a dish name", async () => {
+  const found = await (await connect(nonveg))("search_restaurants", { query: "vegan dinner", limit: 20 });
+  assert.ok(found.total_found > 0);
+  assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => d.veg_type === "veg" && !d.allergens.includes("dairy"))));
+});

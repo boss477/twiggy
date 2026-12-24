@@ -54,7 +54,10 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
   ]);
   const menus = Map.groupBy((dishes.results as DishRow[]).map(toDish), (d) => d.restaurant_id);
   const allWords = words(f.query ?? "");
-  const queryWords = allWords.filter((w) => !FILLER.has(w));
+  // "veg" and "vegan" are requirements, not dish names. Taken literally, "vegan" matched nothing at all.
+  const vegan = allWords.includes("vegan");
+  const vegOnly = f.veg_only || vegan || allWords.includes("veg");
+  const queryWords = allWords.filter((w) => !FILLER.has(w) && w !== "veg" && w !== "vegan");
   const minSpice = f.min_spice ?? (allWords.includes("spicy") ? 3 : 0);
   let hiddenUnsafe = 0;
   let hiddenClosed = 0;
@@ -68,7 +71,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     const matching = (menus.get(r.id) ?? []).filter((d) => {
       const haystack = words(`${d.name} ${r.name} ${r.cuisine}`);
       return queryWords.every((w) => haystack.some((h) => h.startsWith(w))) &&
-        (!f.veg_only || d.veg_type === "veg") &&
+        (!vegOnly || d.veg_type === "veg") && (!vegan || !d.allergens.includes("dairy")) &&
         d.price <= (f.max_price ?? Infinity) &&
         d.spice_level >= minSpice && d.spice_level <= (f.max_spice ?? 5) &&
         d.prep_minutes + travel <= (f.max_eta_minutes ?? Infinity);

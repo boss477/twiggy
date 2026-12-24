@@ -146,7 +146,10 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     }
   } catch (error) {
     console.error(error);
-    yield { type: "error", message: "Genie's AI model is unavailable right now. Your cart is safe. Please try again in a moment." };
+    const outOfQuota = /neurons|quota|\b429\b/i.test(String(error));
+    yield { type: "error", message: outOfQuota
+      ? "Genie has reached its AI usage limit for now. Your cart is safe, and the MCP server still works. Please try again later."
+      : "Genie's AI model is unavailable right now. Your cart is safe. Please try again in a moment." };
   }
 
   const insert = db.prepare("INSERT INTO chat_messages (user_id, message, created_at) VALUES (?,?,?)");

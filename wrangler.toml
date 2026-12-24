@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "twiggy"
-database_id = "00000000-0000-0000-0000-000000000000" # replaced after `wrangler d1 create twiggy`
+database_id = "325bdbb4-533e-4bdc-924e-cc8d7a381bdf"
 
 [assets]
 directory = "public"

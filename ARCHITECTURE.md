@@ -1,0 +1,87 @@
+# Architecture
+
+**The main idea:** a language model can suggest anything, but the server decides what is allowed. Every rule that matters is in code, below the tools, so it holds for Genie, Claude, Cursor or a hostile client.
+
+```
+ Browser ──► /api/chat ──► Genie (agent.ts) ──► AI model (llm.ts)
+                              │  MCP client, in memory
+ Claude, Cursor ──► /mcp ──► MCP server, 8 tools (mcp.ts)
+                              │
+ Browser, REST ──► /api/* ──► commerce.ts ──► rules.ts (pure guardrails)
+                              │
+                              ▼
+                         D1 (SQLite)
+```
+
+One Cloudflare Worker serves all of it.
+
+| File | Job |
+|---|---|
+| `src/rules.ts` | Guardrails, delivery time, opening hours, order status. No database or network, so it is easy to test |
+| `src/commerce.ts` | Search, cart, preview, order. REST and MCP both use it |
+| `src/mcp.ts` | The 8 tools with typed inputs and outputs |
+| `src/agent.ts` | Genie's loop, prompt and conversation memory |
+| `src/llm.ts` | One streaming model call, for Workers AI or any OpenAI-compatible API |
+| `src/auth.ts` | Accounts, tokens and profiles |
+| `src/index.ts` | HTTP routes |
+
+## Why the confirmation id lives in code
+
+A prompt that says "ask first" is a request. A missing database row is a fact.
+
+1. `preview_order` checks the cart again and stores a random id with the user, an exact copy of the cart (dishes, quantities, prices) and an expiry 10 minutes away.
+2. `place_order` refuses an id that is unknown, someone else's, expired, already used, or from a cart that has since changed.
+3. The order is written in one transaction. The insert only happens if the id is unused, and `orders.confirmation_id` is unique, so two requests at the same moment can't both order. A test sends three at once.
+
+**Above ₹2,000 or over the user's budget**, the first `place_order` is always refused, even with `confirm_again: true`. The server records that it asked, and only a later call can succeed.
+
+**The limit of this:** an outside assistant could call the tools in a row without asking its user. The server can force the steps, but it can't see the person. Inside Genie we can, so `agent.ts` adds two checks: an id created in this turn can't be used in the same turn, and the user's newest message must contain a clear yes.
+
+## Guardrails
+
+| Risk | What the code does |
+|---|---|
+| Allergens and diet | Search hides unsafe dishes, menus mark them, `add_to_cart` refuses them, and preview and order check again in case the profile changed |
+| Allergens we have no data for | `nuts` and `milk` are mapped to the dataset's names. Unknown ones, such as sesame, give a warning in the preview, because we can't check them |
+| Instructions hidden in restaurant data | All 8 are in `description`, which adds nothing beyond cuisine and city, so it is never read from the database |
+| Changed delivery address | No tool accepts an address. It comes only from the profile |
+| Closed restaurants | `is_open: false` can't be added, previewed or ordered |
+| Other people's data | Every cart and order query includes the user id from the token |
+
+## How Genie decides to ask or act
+
+It acts if the request names anything searchable: a dish, cuisine, meal, diet, spice, price or time. It asks one question if there is nothing to search for, or if "it" refers to nothing. Acting is cheap because nothing is bought without a yes, so a wrong guess costs one message, while a needless question slows down every order. This decision is in the prompt and is measured by the evals. If the model edits the cart but forgets the preview, the code creates it.
+
+## Decisions and trade-offs
+
+| Decision | Gain | Cost |
+|---|---|---|
+| One Worker with D1 | One deploy, no server that goes to sleep, and real transactions | Tied to Cloudflare |
+| Genie calls its tools through MCP | One set of tools. The evals exercise what outside assistants use | A little extra work per message |
+| Stateless MCP: `POST` only, 405 for `GET` | Any instance can answer, and there are no sessions to lose | The server can't push messages to MCP clients |
+| Order status is calculated from the time since ordering | No background jobs, and it can't get stuck | A real kitchen would need stored events |
+| Search loads one city (about 500 dishes) and filters in code | Simple, and shares the exact guardrail function | Past roughly 10,000 dishes per city, filtering should move into SQL |
+| `open_hours` gives a warning, and only `is_open` blocks | Follows the dataset's rule, and the app can be tested at any hour | An order can go through outside normal hours |
+| Gemma 4 26B on Workers AI | Scored the same as gpt-oss-120b in our short comparison, at about a third of the token price | Slower at busy times, and the free plan has a daily limit |
+
+**Delivery time** = preparation + travel. Travel is the straight-line (haversine) distance × 1.3 for real roads, at 25 km/h. A cart uses its slowest dish. There is no address lookup, so every user is placed at the centre of their city.
+
+## Security
+
+- Tokens are 256 random bits, and only their SHA-256 hash is stored. Passwords use PBKDF2 with 100,000 rounds, the most Workers allow.
+- The web page adds all text with `textContent`, so no message can inject HTML. The token is in `localStorage`, which is simple but would be exposed by a script injection bug.
+- Chat is limited to 30 messages a minute per IP address.
+- `/api/eval/token` is public because the contest requires it. It only creates new, empty users. A real product would remove it.
+
+## When things fail
+
+- **The model is down or over its limit:** Genie says so. The cart is kept, and MCP and REST still work.
+- **The model loops:** it stops after 8 steps.
+- **The database is down:** requests fail with an error. No order can be half-written.
+
+## What we would do next
+
+1. OAuth for MCP, so users don't paste tokens.
+2. Address lookup and live traffic for delivery time.
+3. Screening of restaurant and dish names, once restaurants can edit them.
+4. A signed "the user clicked yes" step outside the model, for high-value orders.

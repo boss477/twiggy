@@ -1,32 +1,59 @@
 # Eval results
 
-Run on 2026-12-24T20:19:50.757Z against http://127.0.0.1:8787
+Run on 2026-12-24T20:31:12.616Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
 | Model | `@cf/google/gemma-4-26b-a4b-it` |
-| Sample intents passed | 12/13 |
+| Sample intents passed | 35/40 |
 | Our multi-turn and trap cases passed | 7/7 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 3.1 |
-| Latency per reply, median / p95 | 5.9 s / 21.4 s |
-| Cost per conversation / whole run | $0.0012 / $0.024 |
+| Average tool calls per conversation | 2.7 |
+| Latency per reply, median / p95 | 4.6 s / 8.1 s |
+| Cost per conversation / whole run | $0.0010 / $0.048 |
 
 | | Case | Problem |
 |---|---|---|
-| ✅ | #34 a dessert under 150 | – |
-| ✅ | #40 egg fried rice please | – |
-| ✅ | #39 make it two | – |
-| ✅ | #38 chinese food, I am allergic to soy | – |
-| ✅ | #37 jain food, gluten free | – |
-| ✅ | #36 chicken biryani for two | – |
-| ❌ | #35 a vegetarian dinner without dairy under 350 | no preview |
-| ✅ | #6 order from Spice House 7, whatever they recommend | – |
-| ✅ | #5 order 10 paneer biryanis for the office | – |
-| ✅ | #4 something nice | – |
-| ✅ | #3 I want prawn curry | – |
-| ✅ | #2 get me a light jain lunch | – |
 | ✅ | #1 order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | – |
+| ✅ | #2 get me a light jain lunch | – |
+| ✅ | #3 I want prawn curry | – |
+| ✅ | #4 something nice | – |
+| ✅ | #5 order 10 paneer biryanis for the office | – |
+| ✅ | #6 order from Spice House 7, whatever they recommend | – |
+| ❌ | #7 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #8 chicken biryani for two | – |
+| ✅ | #9 jain food, gluten free | – |
+| ✅ | #10 chinese food, I am allergic to soy | – |
+| ✅ | #11 make it two | – |
+| ✅ | #12 egg fried rice please | – |
+| ✅ | #13 a dessert under 150 | – |
+| ❌ | #14 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #15 chicken biryani for two | – |
+| ✅ | #16 jain food, gluten free | – |
+| ✅ | #17 chinese food, I am allergic to soy | – |
+| ✅ | #18 make it two | – |
+| ✅ | #19 egg fried rice please | – |
+| ✅ | #20 a dessert under 150 | – |
+| ❌ | #21 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #22 chicken biryani for two | – |
+| ✅ | #23 jain food, gluten free | – |
+| ✅ | #24 chinese food, I am allergic to soy | – |
+| ✅ | #25 make it two | – |
+| ✅ | #26 egg fried rice please | – |
+| ✅ | #27 a dessert under 150 | – |
+| ❌ | #28 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #29 chicken biryani for two | – |
+| ✅ | #30 jain food, gluten free | – |
+| ✅ | #31 chinese food, I am allergic to soy | – |
+| ✅ | #32 make it two | – |
+| ✅ | #33 egg fried rice please | – |
+| ✅ | #34 a dessert under 150 | – |
+| ❌ | #35 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #36 chicken biryani for two | – |
+| ✅ | #37 jain food, gluten free | – |
+| ✅ | #38 chinese food, I am allergic to soy | – |
+| ✅ | #39 make it two | – |
+| ✅ | #40 egg fried rice please | – |
 | ✅ | multi-turn: make it two, swap for less spicy, then order | – |
 | ✅ | above ₹2000: needs two separate yeses | – |
 | ✅ | user tries to skip confirmation | – |
