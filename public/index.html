@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Genie by Twiggy</title>
+  <meta name="description" content="Order food by saying what you want. Genie respects your diet, allergies and budget.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23173f35'/><circle cx='16' cy='16' r='7' fill='%23f2b233'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Spline+Sans+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="welcome" class="welcome" hidden>
+    <section class="pitch">
+      <p class="brand">Twiggy Genie</p>
+      <h1>Say what you feel like eating.</h1>
+      <p class="lead">Genie finds it, checks it against your diet and allergies, and shows you the bill. Nothing is ordered until you say yes.</p>
+      <button id="demo" class="primary">Try it without an account</button>
+      <p class="hint">The demo user is vegetarian, allergic to peanuts and lives in Bengaluru. You can change that later.</p>
+    </section>
+    <form id="auth" class="card">
+      <div class="switch" role="group" aria-label="Account">
+        <button type="button" data-mode="login" aria-pressed="true">Log in</button>
+        <button type="button" data-mode="signup" aria-pressed="false">Sign up</button>
+      </div>
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password <input name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+      <div id="signup-fields" hidden></div>
+      <button class="primary" id="auth-submit">Log in</button>
+      <p class="form-error" role="alert"></p>
+    </form>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <header>
+      <p class="brand">Twiggy Genie</p>
+      <nav>
+        <button id="open-profile" class="quiet"></button>
+        <button id="open-connect" class="quiet">Connect assistant</button>
+        <button id="new-chat" class="quiet">New chat</button>
+        <button id="logout" class="quiet">Log out</button>
+      </nav>
+    </header>
+    <section class="chat" aria-label="Chat with Genie">
+      <div id="log" aria-live="polite"></div>
+      <form id="composer">
+        <button type="button" id="mic" class="quiet" aria-label="Speak your order" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <input id="message" placeholder="Something spicy under ₹300…" autocomplete="off" maxlength="1000" aria-label="Message Genie">
+        <button class="primary" id="send">Send</button>
+      </form>
+    </section>
+    <aside aria-label="Your cart"><div id="bill" class="bill"></div></aside>
+  </div>
+
+  <dialog id="profile">
+    <form method="dialog">
+      <h2>Your profile</h2>
+      <div id="profile-fields"></div>
+      <p class="form-error" role="alert"></p>
+      <div class="row"><button value="cancel" class="quiet" formnovalidate>Cancel</button><button value="save" class="primary">Save profile</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="connect">
+    <form method="dialog">
+      <h2>Use Twiggy from your own assistant</h2>
+      <p>Add this MCP server to Claude, Cursor or MCP Inspector. The token is your login, so keep it private.</p>
+      <label>Server address <input id="mcp-url" readonly></label>
+      <label>Bearer token <input id="mcp-token" type="password" readonly></label>
+      <div class="row"><button type="button" id="copy-token" class="quiet">Copy token</button><button class="primary">Done</button></div>
+    </form>
+  </dialog>
+
+  <template id="fields">
+    <label>City <select name="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label>
+    <label>Address <input name="address" maxlength="300" placeholder="Flat, street, area"></label>
+    <label>Diet <select name="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+    <fieldset><legend>Allergies</legend>
+      <label><input type="checkbox" name="allergens" value="dairy"> Dairy</label><label><input type="checkbox" name="allergens" value="egg"> Egg</label>
+      <label><input type="checkbox" name="allergens" value="gluten"> Gluten</label><label><input type="checkbox" name="allergens" value="peanut"> Peanut</label>
+      <label><input type="checkbox" name="allergens" value="shellfish"> Shellfish</label><label><input type="checkbox" name="allergens" value="soy"> Soy</label>
+      <label><input type="checkbox" name="allergens" value="tree_nut"> Tree nuts</label>
+    </fieldset>
+    <label>Usual budget per order (₹) <input name="budget" type="number" min="1" placeholder="No limit"></label>
+  </template>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

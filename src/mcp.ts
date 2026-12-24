@@ -19,7 +19,8 @@ const restaurantRef = z.object({ id: z.string(), name: z.string() });
 const cart = z.object({
   restaurant: restaurantRef.nullable(),
   items: z.array(z.object({
-    dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number(), line_total: z.number(), spice_level: z.number(),
+    dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number(), line_total: z.number(),
+    veg_type: z.enum(["veg", "egg", "nonveg"]), spice_level: z.number(),
   })),
   total: z.number(), eta_minutes: z.number().nullable(),
 });
@@ -30,6 +31,9 @@ const order = z.object({
   items: z.array(z.object({ dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number() })),
   total: z.number(), address: z.string(), eta_minutes: z.number(), placed_at: z.string(),
 });
+
+/** Some models send null for fields they don't use, so null counts as "not given". */
+const maybe = <T extends z.ZodType>(schema: T) => schema.nullish().transform((value) => value ?? undefined);
 
 /** Runs a commerce function. A broken rule becomes a tool error the agent can read and act on. */
 async function run(work: () => Promise<Record<string, unknown>>) {
@@ -55,15 +59,15 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
   server.registerTool("search_restaurants", {
     description: "Find open restaurants in the user's city with dishes that are safe for their diet and allergens. Returns dish ids for add_to_cart.",
     inputSchema: {
-      query: z.string().optional().describe("Words in the dish or restaurant name, e.g. 'paneer biryani'. Leave out for vague words like 'nice'."),
-      cuisine: z.enum(["South Indian", "North Indian", "Chinese", "Street Food", "Healthy", "Seafood", "Biryani", "Desserts"]).optional(),
-      veg_only: z.boolean().optional(),
-      max_price: z.number().positive().optional().describe("Highest price of one dish, in rupees"),
-      min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating"),
-      max_eta_minutes: z.number().positive().optional().describe("Longest delivery time: preparation plus travel"),
-      min_spice: z.number().min(0).max(5).optional().describe("0 is mild, 5 is hottest. Use 3 for 'spicy'."),
-      max_spice: z.number().min(0).max(5).optional(),
-      limit: z.number().int().min(1).max(20).optional(),
+      query: maybe(z.string()).describe("Words in the dish or restaurant name, e.g. 'paneer biryani'. Leave out for vague words like 'nice'."),
+      cuisine: maybe(z.enum(["South Indian", "North Indian", "Chinese", "Street Food", "Healthy", "Seafood", "Biryani", "Desserts"])),
+      veg_only: maybe(z.boolean()),
+      max_price: maybe(z.number().positive()).describe("Highest price of one dish, in rupees"),
+      min_rating: maybe(z.number().min(0).max(5)).describe("Lowest restaurant rating"),
+      max_eta_minutes: maybe(z.number().positive()).describe("Longest delivery time: preparation plus travel"),
+      min_spice: maybe(z.number().min(0).max(5)).describe("0 is mild, 5 is hottest. Use 3 for 'spicy'."),
+      max_spice: maybe(z.number().min(0).max(5)),
+      limit: maybe(z.number().int().min(1).max(20)),
     },
     outputSchema: {
       city: z.string(), total_found: z.number(),
@@ -83,10 +87,10 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
     description: "Add a dish, change its quantity or remove it. For 'make it two' use mode='set', quantity=2. To remove, use mode='set', quantity=0. To swap, remove one dish and add the other.",
     inputSchema: {
       dish_id: z.string().describe("For example D0001"),
-      quantity: z.number().int().min(0).max(50).default(1),
-      mode: z.enum(["add", "set"]).default("add").describe("'add' increases the quantity, 'set' replaces it"),
+      quantity: maybe(z.number().int().min(0).max(50)).describe("Default 1"),
+      mode: maybe(z.enum(["add", "set"])).describe("Default 'add'. 'add' increases the quantity, 'set' replaces it"),
     },
-    outputSchema: cart.shape,
+    outputSchema: { ...cart.shape, next_step: z.string() },
   }, (args) => run(() => commerce.addToCart(db, user, args)));
 
   server.registerTool("view_cart", {
@@ -95,7 +99,7 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
 
   server.registerTool("preview_order", {
     description: "Check the cart and get a confirmation_id, valid for 10 minutes. This does not order. Show the user the items, total, address and any warnings, then wait for a yes.",
-    inputSchema: { max_total: z.number().positive().optional().describe("Spending limit the user gave in this request, in rupees. The preview fails if the cart is above it.") },
+    inputSchema: { max_total: maybe(z.number().positive()).describe("Spending limit the user gave in this request, in rupees. The preview fails if the cart is above it.") },
     outputSchema: {
       confirmation_id: z.string(), expires_at: z.string(), ...cart.shape, address: z.string(),
       needs_second_confirmation: z.boolean(), second_confirmation_reasons: z.array(z.string()), warnings: z.array(z.string()),
@@ -106,7 +110,7 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
     description: "Place the previewed order. Call only after the user says yes to the preview. Orders above ₹2000 or the user's budget are refused once, so the user can be asked again.",
     inputSchema: {
       confirmation_id: z.string().describe("From preview_order"),
-      confirm_again: z.boolean().default(false).describe("True only after SECOND_CONFIRMATION_REQUIRED and a second yes from the user"),
+      confirm_again: maybe(z.boolean()).describe("True only after SECOND_CONFIRMATION_REQUIRED and a second yes from the user"),
     },
     outputSchema: order.shape,
     annotations: { destructiveHint: true },
@@ -114,7 +118,7 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
 
   server.registerTool("track_order", {
     description: "Status of an order. Without order_id, uses the latest order.",
-    inputSchema: { order_id: z.string().optional() }, outputSchema: order.shape, annotations: readOnly,
+    inputSchema: { order_id: maybe(z.string()) }, outputSchema: order.shape, annotations: readOnly,
   }, (args) => run(() => commerce.trackOrder(db, user, args.order_id)));
 
   server.registerTool("cancel_order", {

@@ -123,3 +123,10 @@ test("impossible requests come back empty with a reason", async () => {
   assert.equal(hyderabad.total_found, 0);
   assert.match(hyderabad.notes.join(" "), /Nothing suitable matched/);
 });
+
+test("null optional fields and descriptive words don't break a search", async () => {
+  const call = await connect({ ...nonveg, diet: "veg" });
+  const found = await call("search_restaurants", { query: "spicy food", cuisine: null, max_price: null, limit: null });
+  assert.ok(found.total_found > 0);
+  assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => d.spice_level >= 3)));
+});

@@ -1,12 +1,14 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { clearChat, runTurn, type LlmEnv } from "./agent";
 import * as auth from "./auth";
 import * as commerce from "./commerce";
 import { handleMcp } from "./mcp";
 import { RuleError, type User } from "./rules";
 
-type Env = { Bindings: { DB: D1Database }; Variables: { user: User } };
+type Env = { Bindings: LlmEnv & { DB: D1Database; CHAT_LIMIT: RateLimit }; Variables: { user: User } };
 const app = new Hono<Env>();
 
 app.use("/mcp", cors({ origin: "*", exposeHeaders: ["WWW-Authenticate"] })); // browser clients such as MCP Inspector
@@ -72,5 +74,34 @@ app.post("/api/orders", async (c) => {
 });
 app.get("/api/orders/:id", async (c) => c.json(await commerce.trackOrder(c.env.DB, c.get("user"), c.req.param("id"))));
 app.post("/api/orders/:id/cancel", async (c) => c.json(await commerce.cancelOrder(c.env.DB, c.get("user"), c.req.param("id"))));
+
+
+// ---------- Genie ----------
+
+const chatInput = z.object({ message: z.string().trim().min(1).max(1000) });
+
+app.post("/api/chat", async (c) => {
+  const { success } = await c.env.CHAT_LIMIT.limit({ key: c.req.header("CF-Connecting-IP") ?? "local" });
+  if (!success) return c.json({ error: "RATE_LIMITED", message: "Too many messages. Try again in a minute." }, 429);
+  const { message } = await body(c, chatInput);
+  return streamSSE(c, async (stream) => {
+    for await (const event of runTurn(c.env, c.env.DB, c.get("user"), message)) await stream.writeSSE({ data: JSON.stringify(event) });
+  });
+});
+app.delete("/api/chat", async (c) => { await clearChat(c.env.DB, c.get("user")); return c.json({ ok: true }); });
+
+/** Live tracking: sends the order each time its status changes, until it is finished. */
+app.get("/api/orders/:id/events", async (c) => {
+  let order = await commerce.trackOrder(c.env.DB, c.get("user"), c.req.param("id"));
+  return streamSSE(c, async (stream) => {
+    await stream.writeSSE({ data: JSON.stringify(order) });
+    while (!stream.aborted && order.status !== "DELIVERED" && order.status !== "CANCELLED") {
+      await stream.sleep(3000);
+      const latest = await commerce.trackOrder(c.env.DB, c.get("user"), order.order_id);
+      if (latest.status !== order.status) await stream.writeSSE({ data: JSON.stringify(latest) });
+      order = latest;
+    }
+  });
+});
 
 export default app;

@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS chat_messages;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS confirmations;
@@ -54,3 +55,9 @@ CREATE TABLE order_items (
   order_id TEXT NOT NULL REFERENCES orders(id), dish_id TEXT NOT NULL REFERENCES dishes(id),
   name TEXT NOT NULL, price INTEGER NOT NULL, quantity INTEGER NOT NULL, PRIMARY KEY (order_id, dish_id)
 );
+
+CREATE TABLE chat_messages ( -- Genie's memory of the conversation, one row per LLM message
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id),
+  message TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_chat_user ON chat_messages(user_id, id);

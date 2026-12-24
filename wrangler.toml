@@ -7,3 +7,22 @@ compatibility_flags = ["nodejs_compat"]
 binding = "DB"
 database_name = "twiggy"
 database_id = "00000000-0000-0000-0000-000000000000" # replaced after `wrangler d1 create twiggy`
+
+[assets]
+directory = "public"
+
+[ai]
+binding = "AI"
+
+[[ratelimits]] # Genie costs money per message, so limit it per IP address
+name = "CHAT_LIMIT"
+namespace_id = "7001"
+simple = { limit = 30, period = 60 }
+
+[vars]
+# Used with Workers AI unless the LLM_API_KEY secret is set. See README to switch provider.
+LLM_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+LLM_BASE_URL = ""
+# Dollars per million tokens, used by the eval report
+LLM_PRICE_IN = "0.10"
+LLM_PRICE_OUT = "0.30"

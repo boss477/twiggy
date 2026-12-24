@@ -42,6 +42,9 @@ export type SearchFilters = {
   max_eta_minutes?: number; min_spice?: number; max_spice?: number; limit?: number;
 };
 
+// Models often search for "spicy food" or "light lunch". These words describe a dish but are never in its name.
+const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "lunch", "dinner", "breakfast", "snack", "vegetarian", "jain", "something", "good", "best", "nice"]);
+
 const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
 
 export async function searchRestaurants(db: D1Database, user: User, f: SearchFilters) {
@@ -50,7 +53,9 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     db.prepare("SELECT d.* FROM restaurants r JOIN dishes d ON d.restaurant_id = r.id WHERE r.city = ?").bind(user.city),
   ]);
   const menus = Map.groupBy((dishes.results as DishRow[]).map(toDish), (d) => d.restaurant_id);
-  const queryWords = words(f.query ?? "");
+  const allWords = words(f.query ?? "");
+  const queryWords = allWords.filter((w) => !FILLER.has(w));
+  const minSpice = f.min_spice ?? (allWords.includes("spicy") ? 3 : 0);
   let hiddenUnsafe = 0;
   let hiddenClosed = 0;
 
@@ -62,10 +67,10 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     const travel = travelMinutes(r, user);
     const matching = (menus.get(r.id) ?? []).filter((d) => {
       const haystack = words(`${d.name} ${r.name} ${r.cuisine}`);
-      return queryWords.every((w) => haystack.includes(w)) &&
+      return queryWords.every((w) => haystack.some((h) => h.startsWith(w))) &&
         (!f.veg_only || d.veg_type === "veg") &&
         d.price <= (f.max_price ?? Infinity) &&
-        d.spice_level >= (f.min_spice ?? 0) && d.spice_level <= (f.max_spice ?? 5) &&
+        d.spice_level >= minSpice && d.spice_level <= (f.max_spice ?? 5) &&
         d.prep_minutes + travel <= (f.max_eta_minutes ?? Infinity);
     });
     if (!matching.length) return [];
@@ -75,7 +80,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     hiddenUnsafe += matching.length - safe.length;
     if (!safe.length) return [];
     safe.sort((a, b) => b.rating - a.rating);
-    return [{ ...restaurantView(r, user), matching_dishes: safe.slice(0, 5).map((d) => dishView(d, travel)) }];
+    return [{ ...restaurantView(r, user), matching_dishes: safe.slice(0, 3).map((d) => dishView(d, travel)) }];
   });
 
   found.sort((a, b) => b.rating - a.rating);
@@ -83,7 +88,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
   if (hiddenUnsafe) notes.push(`${hiddenUnsafe} matching dishes were hidden because of the user's diet or allergens.`);
   if (hiddenClosed) notes.push(`${hiddenClosed} matching restaurants are closed.`);
   if (!found.length) notes.push("Nothing suitable matched. Tell the user, and offer an alternative by relaxing one filter.");
-  return { city: user.city, total_found: found.length, restaurants: found.slice(0, f.limit ?? 8), notes };
+  return { city: user.city, total_found: found.length, restaurants: found.slice(0, f.limit ?? 5), notes };
 }
 
 export async function getMenu(db: D1Database, user: User, restaurantId: string) {
@@ -119,10 +124,20 @@ export async function viewCart(db: D1Database, user: User) {
   return {
     restaurant: cart.restaurant && { id: cart.restaurant.id, name: cart.restaurant.name },
     items: cart.lines.map(({ dish, quantity }) => ({
-      dish_id: dish.id, name: dish.name, price: dish.price, quantity, line_total: dish.price * quantity, spice_level: dish.spice_level,
+      dish_id: dish.id, name: dish.name, price: dish.price, quantity, line_total: dish.price * quantity,
+      veg_type: dish.veg_type, spice_level: dish.spice_level,
     })),
     total: cart.total, eta_minutes: cart.eta,
   };
+}
+
+async function cartAfterChange(db: D1Database, user: User) {
+  const cart = await viewCart(db, user);
+  // Models tend to skip the preview after an edit, so the tool result itself says what comes next.
+  const next_step = cart.items.length
+    ? "Not ready to order. When the cart is final, call preview_order before replying to the user."
+    : "The cart is empty. Add a dish before previewing.";
+  return { ...cart, next_step };
 }
 
 export type CartChange = { dish_id: string; quantity?: number; mode?: "add" | "set" };
@@ -130,7 +145,7 @@ export type CartChange = { dish_id: string; quantity?: number; mode?: "add" | "s
 export async function addToCart(db: D1Database, user: User, { dish_id, quantity = 1, mode = "add" }: CartChange) {
   if (mode === "set" && quantity === 0) {
     await db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").bind(user.id, dish_id).run();
-    return viewCart(db, user);
+    return cartAfterChange(db, user);
   }
   if (quantity < 1) throw new RuleError("INVALID_QUANTITY", "Quantity must be at least 1. To remove a dish, use mode 'set' with quantity 0.");
 
@@ -156,7 +171,7 @@ export async function addToCart(db: D1Database, user: User, { dish_id, quantity 
     `INSERT INTO cart_items VALUES (?,?,?) ON CONFLICT(user_id,dish_id)
      DO UPDATE SET quantity = ${mode === "add" ? "quantity + " : ""}excluded.quantity`)
     .bind(user.id, dish.id, quantity).run();
-  return viewCart(db, user);
+  return cartAfterChange(db, user);
 }
 
 function checkCanDeliver(r: Restaurant, user: User) {
@@ -269,4 +284,14 @@ export async function cancelOrder(db: D1Database, user: User, orderId: string) {
   const order = await trackOrder(db, user, orderId);
   if (result.meta.changes === 0) throw new RuleError("CANNOT_CANCEL", `The order is ${order.status}. Orders can only be cancelled before the restaurant starts preparing.`);
   return order;
+}
+
+/** The user's last few orders, so Genie can answer "my usual". */
+export async function recentOrders(db: D1Database, user: User) {
+  const { results } = await db.prepare(
+    `SELECT r.name AS restaurant, group_concat(i.quantity || ' x ' || i.name || ' (' || i.dish_id || ')', ', ') AS items
+     FROM orders o JOIN restaurants r ON r.id = o.restaurant_id JOIN order_items i ON i.order_id = o.id
+     WHERE o.user_id = ? AND o.cancelled_at IS NULL GROUP BY o.id ORDER BY o.placed_at DESC LIMIT 5`)
+    .bind(user.id).all<{ restaurant: string; items: string }>();
+  return results;
 }
