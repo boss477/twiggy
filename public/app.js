@@ -1,28 +1,11 @@
-// Genie's web page. All text from the server is added with textContent, never as HTML.
-const $ = (selector) => document.querySelector(selector);
+// Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
+import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome } from "./browse.js";
+import { $, api, el, json, state } from "./core.js";
+
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STEP_LABELS = ["Placed", "Accepted", "Preparing", "On the way", "Delivered"];
 const DIETS = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-veg" };
-let token = localStorage.getItem("twiggy_token");
-let profile = null;
-let busy = false;
 let spoken = false; // true when the last message came from the microphone, so the reply is read aloud
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((c) => c != null));
-  return node;
-}
-
-async function api(path, method = "GET", body) {
-  const response = await fetch(path, {
-    method, headers: { ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body),
-  });
-  if (response.status === 401 && token) { logout(); throw new Error("Please log in again."); }
-  if (!response.ok) throw new Error((await response.json()).message);
-  return response;
-}
-const json = async (...args) => (await api(...args)).json();
 
 /** Calls onEvent for each server-sent event. fetch is used because EventSource can't send a token. */
 async function readEvents(response, onEvent) {
@@ -47,26 +30,27 @@ function readProfile(form) {
 }
 
 async function start(newToken) {
-  token = newToken;
-  localStorage.setItem("twiggy_token", token);
+  state.token = newToken;
+  localStorage.setItem("twiggy_token", newToken);
   await openApp();
 }
 
 function logout() {
-  token = null;
+  state.token = null;
   localStorage.removeItem("twiggy_token");
   $("#app").hidden = true;
   $("#welcome").hidden = false;
 }
 
 async function openApp() {
-  profile = await json("/api/profile");
+  state.profile = await json("/api/profile");
   $("#welcome").hidden = true;
   $("#app").hidden = false;
-  const allergies = profile.allergens.length ? `, no ${profile.allergens.join(", ").replaceAll("_", " ")}` : "";
-  $("#open-profile").textContent = `${DIETS[profile.diet]}${allergies} · ${profile.city}`;
+  const allergies = state.profile.allergens.length ? `, no ${state.profile.allergens.join(", ").replaceAll("_", " ")}` : "";
+  $("#open-profile").textContent = `${DIETS[state.profile.diet]}${allergies} · ${state.profile.city}`;
   if (!$("#log").children.length) showStarters();
   showCart(await json("/api/cart"));
+  await showHome();
 }
 
 let mode = "login";
@@ -94,14 +78,15 @@ $("#demo").addEventListener("click", async () => {
   await start((await json("/api/eval/token", "POST", { diet: "veg", allergens: ["peanut"], city: "Bengaluru" })).token);
 });
 $("#logout").addEventListener("click", () => { $("#log").replaceChildren(); logout(); });
+document.addEventListener("logged-out", logout);
 
 $("#open-profile").addEventListener("click", () => {
   const fields = $("#fields").content.cloneNode(true);
-  fields.querySelector("[name=city]").value = profile.city;
-  fields.querySelector("[name=diet]").value = profile.diet;
-  fields.querySelector("[name=address]").value = profile.address;
-  fields.querySelector("[name=budget]").value = profile.budget ?? "";
-  fields.querySelectorAll("[name=allergens]").forEach((box) => { box.checked = profile.allergens.includes(box.value); });
+  fields.querySelector("[name=city]").value = state.profile.city;
+  fields.querySelector("[name=diet]").value = state.profile.diet;
+  fields.querySelector("[name=address]").value = state.profile.address;
+  fields.querySelector("[name=budget]").value = state.profile.budget ?? "";
+  fields.querySelectorAll("[name=allergens]").forEach((box) => { box.checked = state.profile.allergens.includes(box.value); });
   $("#profile-fields").replaceChildren(fields);
   $("#profile").showModal();
 });
@@ -117,44 +102,61 @@ $("#profile form").addEventListener("submit", async (event) => {
 
 $("#open-connect").addEventListener("click", () => {
   $("#mcp-url").value = `${location.origin}/mcp`;
-  $("#mcp-token").value = token;
+  $("#mcp-token").value = state.token;
   $("#copy-token").textContent = "Copy token";
   $("#connect").showModal();
 });
-$("#copy-token").addEventListener("click", async () => { await navigator.clipboard.writeText(token); $("#copy-token").textContent = "Token copied"; });
+$("#copy-token").addEventListener("click", async () => { await navigator.clipboard.writeText(state.token); $("#copy-token").textContent = "Token copied"; });
 
 // ---------- Cart ----------
 
 function showCart(cart) {
+  state.cart = cart;
+  refreshSteppers();
+  const count = cart.items.reduce((n, i) => n + i.quantity, 0);
+  $("#cart-count").textContent = count || "";
   const bill = $("#bill");
-  bill.classList.toggle("empty", !cart.items.length);
-  if (!cart.items.length) {
-    bill.replaceChildren(el("h2", { textContent: "Your cart is empty" }), el("p", { className: "muted", textContent: "Tell Genie what you want and the bill builds up here." }));
+  if (!count) {
+    bill.replaceChildren(el("h2", { textContent: "Your cart is empty" }), el("p", { className: "muted", textContent: "Add a dish, or tell Genie what you want." }));
     return;
   }
-  const change = (item, by) => async () => {
-    if (busy) return;
-    showCart(await json("/api/cart", "POST", { dish_id: item.dish_id, quantity: item.quantity + by, mode: "set" }));
-    disableConfirm(); // the old preview no longer matches the cart
-  };
   bill.replaceChildren(
     el("h2", { textContent: cart.restaurant.name }),
     el("ul", {}, ...cart.items.map((item) => el("li", {},
       el("span", { className: `mark ${item.veg_type}`, title: item.veg_type }),
       el("span", { textContent: item.name }), el("span", { textContent: `₹${item.line_total}` }),
       el("span", { className: "steps" },
-        el("button", { textContent: "−", ariaLabel: `One less ${item.name}`, onclick: change(item, -1) }), item.quantity,
-        el("button", { textContent: "+", ariaLabel: `One more ${item.name}`, onclick: change(item, 1) }))))),
+        el("button", { textContent: "−", ariaLabel: `One less ${item.name}`, onclick: () => setQuantity(item.dish_id, item.quantity - 1) }), item.quantity,
+        el("button", { textContent: "+", ariaLabel: `One more ${item.name}`, onclick: () => setQuantity(item.dish_id, item.quantity + 1) }))))),
     el("p", { className: "total" }, el("span", { textContent: "Total" }), el("span", { textContent: `₹${cart.total}` })),
-    el("p", { className: "muted", textContent: `Arrives in about ${cart.eta_minutes} minutes` }));
+    el("p", { className: "muted", textContent: `Arrives in about ${cart.eta_minutes} minutes` }),
+    el("button", { className: "primary", textContent: "Check out", onclick: checkout }));
 }
+
+setUpBrowse({
+  onCart: (cart) => { showCart(cart); disableConfirm(); }, // an earlier preview in the chat no longer matches
+  onOrder: async (order) => {
+    showCart(await json("/api/cart"));
+    disableConfirm();
+    showTab("genie");
+    $(".starters")?.remove();
+    trackCard(order.order_id).catch(() => {});
+  },
+});
+
+// On a phone only one of Home, Genie and Cart is visible. On a wide screen all three are.
+function showTab(name) {
+  $("#app").dataset.tab = name;
+  document.querySelectorAll("[data-go]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.go === name));
+}
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.go)));
 
 // ---------- Chat ----------
 
 const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Light lunch for two", "Kuch meetha mangwa do, 200 ke andar", "My usual"];
 function showStarters() {
   $("#log").replaceChildren(el("section", { className: "starters" },
-    el("h2", { textContent: "What are you in the mood for?" }),
+    el("h2", { textContent: "Tell Genie what you feel like" }),
     el("div", {}, ...STARTERS.map((text) => el("button", { textContent: text, onclick: () => send(text) })))));
 }
 
@@ -201,8 +203,8 @@ async function trackCard(orderId) {
 const scrollDown = () => { $("#log").scrollTop = $("#log").scrollHeight; };
 
 async function send(text) {
-  if (busy || !text.trim()) return;
-  busy = true;
+  if (state.busy || !text.trim()) return;
+  state.busy = true;
   $("#send").disabled = true;
   disableConfirm();
   $(".starters")?.remove();
@@ -219,6 +221,7 @@ async function send(text) {
   try {
     await readEvents(await api("/api/chat", "POST", { message: text }), (event) => {
       if (event.type === "text") say.textContent = (say.textContent + event.text).replaceAll("**", "");
+      if (event.type === "retract") say.textContent = "";
       if (event.type === "tool_start") {
         const row = el("details", {}, el("summary", { textContent: describeTool(event.name, event.args) }));
         running.set(event.id, { row, args: event.args });
@@ -246,7 +249,7 @@ async function send(text) {
   if (order) trackCard(order.order_id).catch(() => {});
   if (spoken) speak(say.textContent);
   spoken = false;
-  busy = false;
+  state.busy = false;
   $("#send").disabled = false;
   scrollDown();
 }
@@ -254,12 +257,12 @@ async function send(text) {
 $("#composer").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("#message").value;
-  if (busy) return;
+  if (state.busy) return;
   $("#message").value = "";
   send(text);
 });
 $("#new-chat").addEventListener("click", async () => {
-  if (busy) return;
+  if (state.busy) return;
   await api("/api/chat", "DELETE");
   showStarters();
 });
@@ -283,4 +286,4 @@ function speak(text) {
   speechSynthesis.speak(utterance);
 }
 
-if (token) openApp().catch(logout); else $("#welcome").hidden = false;
+if (state.token) openApp().catch(logout); else $("#welcome").hidden = false;

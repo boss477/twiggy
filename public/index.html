@@ -33,17 +33,19 @@
     </form>
   </main>
 
-  <div id="app" class="app" hidden>
+  <div id="app" class="app" data-tab="home" hidden>
     <header>
-      <p class="brand">Twiggy Genie</p>
+      <p class="brand">Twiggy</p>
+      <button id="open-profile" class="quiet"></button>
+      <form id="find" role="search"><input id="query" type="search" placeholder="Search for dosa, biryani, a restaurant…" aria-label="Search dishes and restaurants"></form>
       <nav>
-        <button id="open-profile" class="quiet"></button>
         <button id="open-connect" class="quiet">Connect assistant</button>
-        <button id="new-chat" class="quiet">New chat</button>
         <button id="logout" class="quiet">Log out</button>
       </nav>
     </header>
+    <section id="browse" aria-label="Restaurants"></section>
     <section class="chat" aria-label="Chat with Genie">
+      <div class="chat-head"><strong>Genie</strong><button id="new-chat" class="quiet">New chat</button></div>
       <div id="log" aria-live="polite"></div>
       <form id="composer">
         <button type="button" id="mic" class="quiet" aria-label="Speak your order" aria-pressed="false" hidden>
@@ -54,8 +56,14 @@
       </form>
     </section>
     <aside aria-label="Your cart"><div id="bill" class="bill"></div></aside>
+    <div class="tabs" role="group" aria-label="Sections">
+      <button data-go="home" aria-pressed="true">Home</button>
+      <button data-go="genie" aria-pressed="false">Genie</button>
+      <button data-go="cart" aria-pressed="false">Cart <span id="cart-count"></span></button>
+    </div>
   </div>
 
+  <dialog id="checkout"></dialog>
   <dialog id="profile">
     <form method="dialog">
       <h2>Your profile</h2>
