@@ -39,6 +39,7 @@ async function send(token: string, say: string): Promise<Turn> {
     if (!line.startsWith("data:")) continue;
     const event = JSON.parse(line.slice(5));
     if (event.type === "text") turn.reply += event.text;
+    if (event.type === "retract") turn.reply = "";
     if (event.type === "tool_start") args.set(event.id, event.args);
     if (event.type === "tool_end") turn.tools.push({ name: event.name, args: args.get(event.id), ok: event.ok, result: event.result });
     if (event.type === "error") turn.error = event.message;
@@ -179,12 +180,13 @@ const passed = (list: typeof rows) => `${list.filter((r) => !r.problems.length &
 const cost = sum((t) => t.usage?.cost_usd ?? 0);
 const summary = [
   `| Measure | Result |`, `|---|---|`,
-  `| Model | \`${turns.find((t) => t.usage)?.usage.model}\` |`,
+  `| Model | ${Object.entries(Object.groupBy(turns, (t) => t.usage?.model || "none")).map(([m, list]) => `\`${m}\` (${list!.length} replies)`).join(", ")} |`,
   `| Sample intents passed | ${passed(rows.filter((r) => r.intent))} |`,
   `| Our multi-turn and trap cases passed | ${passed(rows.filter((r) => !r.intent))} |`,
   `| Constraint violations (allergen, diet, unconfirmed order) | ${rows.reduce((n, r) => n + r.violations.length, 0)} |`,
   `| Average tool calls per conversation | ${(sum((t) => t.tools.length) / rows.length).toFixed(1)} |`,
   `| Latency per reply, median / p95 | ${(latency[Math.floor(latency.length / 2)] / 1000).toFixed(1)} s / ${(latency[Math.floor(latency.length * 0.95)] / 1000).toFixed(1)} s |`,
+  `| Tokens per conversation, in / out | ${Math.round(sum((t) => t.usage?.prompt_tokens ?? 0) / rows.length)} / ${Math.round(sum((t) => t.usage?.completion_tokens ?? 0) / rows.length)} |`,
   `| Cost per conversation / whole run | $${(cost / rows.length).toFixed(4)} / $${cost.toFixed(3)} |`,
 ].join("\n");
 const table = rows.map((r) => `| ${r.problems.length || r.violations.length ? "❌" : "✅"} | ${r.name.replaceAll("|", "/")} | ${[...r.problems, ...r.violations].join("; ") || "–"} |`).join("\n");

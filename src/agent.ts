@@ -10,6 +10,7 @@ import type { User } from "./rules";
 export type { LlmEnv };
 export type GenieEvent =
   | { type: "text"; text: string }
+  | { type: "retract" } // the text so far was wrong, so the page should clear it
   | { type: "tool_start"; id: string; name: string; args: Record<string, unknown> }
   | { type: "tool_end"; id: string; name: string; ok: boolean; ms: number; result: any }
   | { type: "cart"; cart: Awaited<ReturnType<typeof viewCart>> }
@@ -28,7 +29,7 @@ Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. City: ${u
 Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.
 
 ASK OR ACT
-- Act without asking if the request names at least one of: a dish, cuisine, meal type, diet, spice level, price or time. "veg thali", "south indian breakfast", "vegan-ish and mild" and "jain dinner" are all enough. A diet or allergy alone is enough too. Pick ONE best match yourself, put it in the cart and preview it. Don't make the user choose from a list.
+- Act without asking if the request names at least one of: a dish, cuisine, meal type, diet, spice level, price or time. "veg thali", "south indian breakfast", "vegan-ish and mild" and "jain dinner" are all enough. A diet or allergy alone is enough too. Pick ONE best match yourself, put it in the cart and preview it. Don't make the user choose from a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
 - Ask exactly one short question, and call no tools, if there is nothing to search for ("I'm hungry", "surprise me"), or if the message refers to something that doesn't exist ("add one more" with an empty cart and no earlier choice).
 - "My usual" means the past orders above.
 
@@ -37,7 +38,7 @@ HOW TO ORDER
 2. add_to_cart. "For three people" means quantity 3. "Make it four" means mode "set", quantity 4. To swap ("swap it for something less spicy"), search, pick the best replacement yourself, set the old dish to quantity 0 and add the new one.
 3. preview_order in the same turn, every time the cart changed, with max_total if the user gave a limit. Never ask for a yes without a new preview.
 4. Tell the user the dish, restaurant, total and delivery time, and ask them to say yes. Then stop.
-5. place_order only when the user's newest message says yes to that preview. If it returns SECOND_CONFIRMATION_REQUIRED, explain why and ask again.
+5. place_order only when the user's newest message says yes to that preview. Call it on the first yes, even above ₹2000: the server decides whether to ask again, so never count yeses yourself. If it returns SECOND_CONFIRMATION_REQUIRED, explain why and ask again, then call it with confirm_again true after the next yes.
 
 WHEN IT CAN'T BE DONE
 If the exact dish, restaurant or limit isn't available, or it conflicts with their diet or allergens, say so plainly and why. Then search for alternatives and offer one to three that the search returned, with prices. Never name a dish that no search returned. Don't put a substitute in the cart until the user agrees to it. Never claim something that a tool didn't tell you.
@@ -50,6 +51,9 @@ const YES = /\b(yes|yeah|yep|yup|ok|okay|sure|confirm(ed)?|go ahead|do it|place 
 const NO = /\b(no|not|don'?t|nahi+n?|mat|cancel|wait|stop)\b|नहीं|मत/i;
 /** Deliberately strict: a wrong "no" only means Genie asks again. */
 export const saysYes = (message: string) => YES.test(message) && !NO.test(message);
+
+/** Says it added, will add, or asks to add a dish. Only a problem when the cart didn't change in that turn. */
+const TALKS_ABOUT_ADDING = /\b(i'?ve|i have|i|i'?ll|i will|shall i|should i|want me to|like me to) (just )?add(ed)?\b|\bis (now )?in your cart\b/i;
 
 async function loadHistory(db: D1Database, user: User): Promise<Message[]> {
   const { results } = await db.prepare("SELECT message FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?")
@@ -79,8 +83,12 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user)) };
   const history = await loadHistory(db, user);
   const turn: Message[] = [{ role: "user", content: text }];
-  const usage = { model: env.LLM_MODEL, llm_calls: 0, tool_calls: 0, prompt_tokens: 0, completion_tokens: 0, cost_usd: 0 };
+  const correction: Message[] = []; // sent to the model once, never saved
+  const usage = { model: "", llm_calls: 0, tool_calls: 0, prompt_tokens: 0, completion_tokens: 0, cost_usd: 0 };
   let cartNeedsPreview = false;
+  let cartChanged = false;
+  let foundDishes = false;
+  let corrected = false;
   // Confirmation ids the user hasn't had a chance to answer yet, because they were shown or refused in this same turn.
   const awaitingUser = new Set<string>();
 
@@ -97,23 +105,36 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     let result: any;
     try { result = JSON.parse(response.content[0].text); } catch { result = { error: "INVALID_ARGUMENTS", message: response.content[0].text }; }
     if (result.confirmation_id) awaitingUser.add(result.confirmation_id);
-    if (name === "add_to_cart" && !response.isError) cartNeedsPreview = result.items.length > 0;
+    if (name === "add_to_cart" && !response.isError) {
+      cartChanged = true;
+      cartNeedsPreview = result.items.length > 0;
+    }
     if (name === "preview_order") cartNeedsPreview = false;
+    if (name === "search_restaurants" && result.total_found > 0) foundDishes = true;
     if (result.error === "SECOND_CONFIRMATION_REQUIRED") awaitingUser.add(String(args.confirmation_id));
     return { ok: !response.isError, result };
   };
 
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
-      const model = callModel(env, [system, ...history, ...turn], tools);
+      const model = callModel(env, [system, ...history, ...turn, ...correction], tools);
       let next = await model.next();
       for (; !next.done; next = await model.next()) yield { type: "text", text: next.value };
-      const { content, toolCalls, usage: used } = next.value;
+      const { content, toolCalls, usage: used, model: modelName, cost } = next.value;
       usage.llm_calls++;
+      usage.model = modelName;
+      usage.cost_usd += cost;
       usage.prompt_tokens += used.prompt_tokens;
       usage.completion_tokens += used.completion_tokens;
 
       if (!toolCalls.length) {
+        // Models sometimes say they added a dish, or ask to, without calling the tool. Send them back once to do it.
+        if (!corrected && !cartChanged && foundDishes && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"))) {
+          corrected = true;
+          yield { type: "retract" };
+          correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] The cart has not changed. If the dish is what the user asked for, call add_to_cart and preview_order now, then reply. Only if their exact request can't be met and you are offering a substitute, repeat your answer without adding anything." });
+          continue;
+        }
         if (cartNeedsPreview) {
           // The model changed the cart but forgot the preview. Do it here, so the user's "yes" has something to confirm.
           const call = { id: `auto_${crypto.randomUUID()}`, type: "function" as const, function: { name: "preview_order", arguments: "{}" } };
@@ -141,6 +162,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         results.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       }
       turn.push({ role: "assistant", content, tool_calls: toolCalls }, ...results);
+      correction.length = 0;
       yield { type: "cart", cart: await viewCart(db, user) };
       if (step === MAX_STEPS - 1) yield { type: "text", text: "This is taking me too many steps. Could you make the request a little simpler?" };
     }
@@ -154,6 +176,5 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
 
   const insert = db.prepare("INSERT INTO chat_messages (user_id, message, created_at) VALUES (?,?,?)");
   await db.batch(turn.map((m) => insert.bind(user.id, JSON.stringify(m), Date.now())));
-  usage.cost_usd = (usage.prompt_tokens * Number(env.LLM_PRICE_IN) + usage.completion_tokens * Number(env.LLM_PRICE_OUT)) / 1e6;
   yield { type: "done", usage };
 }

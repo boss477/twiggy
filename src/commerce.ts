@@ -91,6 +91,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
   if (hiddenUnsafe) notes.push(`${hiddenUnsafe} matching dishes were hidden because of the user's diet or allergens.`);
   if (hiddenClosed) notes.push(`${hiddenClosed} matching restaurants are closed.`);
   if (!found.length) notes.push("Nothing suitable matched. Tell the user, and offer an alternative by relaxing one filter.");
+  else notes.push("If the user asked to order and one of these fits, call add_to_cart now, then preview_order. Nothing is in the cart until you do.");
   return { city: user.city, total_found: found.length, restaurants: found.slice(0, f.limit ?? 5), notes };
 }
 

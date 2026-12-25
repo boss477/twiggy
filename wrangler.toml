@@ -20,9 +20,13 @@ namespace_id = "7001"
 simple = { limit = 30, period = 60 }
 
 [vars]
-# Used with Workers AI unless the LLM_API_KEY secret is set. See README to switch provider.
-LLM_MODEL = "@cf/google/gemma-4-26b-a4b-it"
-LLM_BASE_URL = ""
-# Dollars per million tokens, used by the eval report
-LLM_PRICE_IN = "0.10"
-LLM_PRICE_OUT = "0.30"
+# Main model: any OpenAI-compatible API. Needs the LLM_API_KEY secret. Without it, only the backup is used.
+LLM_BASE_URL = "https://integrate.api.nvidia.com/v1"
+LLM_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+# Dollars per million tokens, for the eval report. NVIDIA's hosted trial API has no per-token price.
+LLM_PRICE_IN = "0"
+LLM_PRICE_OUT = "0"
+# Backup on Workers AI, used when the main model fails, is over its limit, or doesn't start answering
+BACKUP_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+BACKUP_PRICE_IN = "0.10"
+BACKUP_PRICE_OUT = "0.30"
