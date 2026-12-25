@@ -4,6 +4,9 @@ import { $, el, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel } from "./group.js";
 
 const QUICK = [["Under 30 min", "max_eta_minutes", 30], ["Rated 4+", "min_rating", 4], ["Dishes under ₹200", "max_price", 200], ["Spicy", "min_spice", 3]];
+// An offer is one of the quick filters shown as a banner, so what it promises is always true: [filter, headline, dish in the picture, colour].
+const OFFERS = [["max_price", "Good food under ₹200", "Pav Bhaji", "chilli"], ["max_eta_minutes", "At your door in 30 minutes", "Masala Dosa", "turmeric"],
+  ["min_rating", "Only places rated 4 and up", "Kadai Paneer", "leaf"], ["min_spice", "Turn up the heat", "Chilli Paneer", "plum"]];
 const filters = { cuisine: null, query: "", quick: new Set() };
 let openMenuId = null;
 let onCart = () => {};
@@ -24,17 +27,39 @@ export function toast(message, action) {
 
 // ---------- Home ----------
 
+/** A titled row that scrolls sideways. The arrows are for people with a mouse. */
+function rail(title, className, items) {
+  const row = el("div", { className }, ...items);
+  const arrow = (text, label, way) => el("button", { textContent: text, ariaLabel: `${label}: ${title}`, onclick: () => row.scrollBy({ left: way * row.clientWidth * 0.8, behavior: "smooth" }) });
+  return el("section", { className: "rail" },
+    el("div", { className: "rail-head" }, el("h2", { textContent: title }), el("div", { className: "arrows" }, arrow("←", "Back", -1), arrow("→", "More", 1))), row);
+}
+
+function offer([key, headline, dish, colour]) {
+  const value = QUICK.find(([, k]) => k === key)[2];
+  const places = el("span", { textContent: "See places" });
+  const banner = el("button", { className: `offer ${colour}`, onclick: () => { filters.quick.add(key); showHome(); $("#browse").scrollTop = 0; } },
+    el("span", { className: "offer-text" }, el("strong", { textContent: headline }), places), dishArt(dish));
+  // Counted for this user's city, diet and allergies. An offer with nothing behind it is not shown.
+  json(`/api/restaurants?limit=1&${key}=${value}`).then(({ total_found: n }) => {
+    if (n) places.textContent = `See ${n} ${n === 1 ? "place" : "places"}`; else banner.remove();
+  }).catch(() => {});
+  return banner;
+}
+
 export async function showHome() {
   openMenuId = null;
   const toggle = (run) => () => { run(); showHome(); };
   const list = el("div", { className: "cards" }, el("p", { className: "muted", textContent: "Finding food near you…" }));
+  const everything = !filters.cuisine && !filters.query && !filters.quick.size; // offers and top places step aside once the user is looking for something
+  const top = el("div", { className: "top" });
   keepFocus($("#browse"), () => $("#browse").replaceChildren(
-    el("h2", { textContent: "What's on your mind?" }),
-    el("div", { className: "cuisines" }, ...CUISINE_NAMES.map((name) => {
+    everything ? rail("Best offers for you", "offers", OFFERS.map(offer)) : "",
+    rail("What's on your mind?", "cuisines", CUISINE_NAMES.map((name) => {
       const button = el("button", { onclick: toggle(() => { filters.cuisine = filters.cuisine === name ? null : name; }) }, cuisineArt(name), el("span", { textContent: name }));
       button.setAttribute("aria-pressed", filters.cuisine === name);
       return button;
-    })),
+    })), top,
     el("div", { className: "chips" }, ...QUICK.map(([label, key]) => {
       const button = el("button", { textContent: label, onclick: toggle(() => { if (!filters.quick.delete(key)) filters.quick.add(key); }) });
       button.setAttribute("aria-pressed", filters.quick.has(key));
@@ -50,6 +75,8 @@ export async function showHome() {
   const what = filters.query ? `for “${filters.query}”` : "with food you can eat";
   list.before(el("h2", { textContent: `${found.total_found} ${found.total_found === 1 ? "place" : "places"} in ${found.city} ${what}` }));
   list.replaceChildren(...found.restaurants.map(card));
+  if (everything && found.restaurants.length > 4) top.replaceWith(rail(`Top rated in ${found.city}`, "tops", found.restaurants.slice(0, 8).map(card))); // already sorted by rating
+  else top.remove();
   if (!found.restaurants.length) {
     list.append(el("div", { className: "nothing" },
       el("p", { textContent: found.notes[0]?.startsWith("Nothing") ? "Nothing matches these filters." : found.notes[0] }),
