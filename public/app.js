@@ -168,10 +168,19 @@ setUpBrowse({
 
 // On a phone only one of Home, Genie and Cart is visible. On a wide screen all three are.
 function showTab(name) {
+  if (name === "genie") showGenie(true);
   $("#app").dataset.tab = name;
   document.querySelectorAll("[data-go]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.go === name));
 }
 document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.go)));
+
+/** On a wide screen Genie can be closed, which gives its space to the restaurants. The chat is kept. */
+function showGenie(open) {
+  $("#app").classList.toggle("no-genie", !open);
+  $("#open-genie").hidden = open;
+}
+$("#close-genie").addEventListener("click", () => { showGenie(false); $("#open-genie").focus(); });
+$("#open-genie").addEventListener("click", () => { showGenie(true); scrollDown(); $("#message").focus(); });
 
 // ---------- Chat ----------
 
@@ -179,7 +188,7 @@ const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Light lunch for
 const starter = (text) => el("button", { textContent: text, onclick: () => send(text) });
 function showStarters() {
   $("#log").replaceChildren(el("section", { className: "starters" },
-    el("h2", { textContent: "Tell Genie what you feel like" }),
+    el("img", { src: "genie.svg", alt: "", width: 96, height: 96 }), el("h2", { textContent: "Tell Genie what you feel like" }),
     el("div", {}, ...STARTERS.map(starter))));
   // Added when it arrives. On an ordinary day, or if the weather service is down, nothing is added.
   json("/api/weather").then(({ weather }) => {

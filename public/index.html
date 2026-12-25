@@ -50,7 +50,8 @@
     </header>
     <section id="browse" aria-label="Restaurants"></section>
     <section class="chat" aria-label="Chat with Genie">
-      <div class="chat-head"><strong>Genie</strong><button id="new-chat" class="quiet">New chat</button></div>
+      <div class="chat-head"><img src="genie.svg" alt="" width="36" height="36"><strong>Genie</strong><button id="new-chat" class="quiet">New chat</button>
+        <button id="close-genie" class="quiet" aria-label="Close Genie"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <div id="log" aria-live="polite"></div>
       <form id="composer">
         <button type="button" id="mic" class="quiet" aria-label="Speak your order" aria-pressed="false" hidden>
@@ -61,6 +62,7 @@
       </form>
     </section>
     <aside aria-label="Your cart"><div id="bill" class="bill"></div></aside>
+    <button id="open-genie" hidden><img src="genie.svg" alt="" width="44" height="44">Ask Genie</button>
     <div class="tabs" role="group" aria-label="Sections">
       <button data-go="home" aria-pressed="true">Home</button>
       <button data-go="genie" aria-pressed="false">Genie</button>

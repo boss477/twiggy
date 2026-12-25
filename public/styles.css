@@ -57,8 +57,14 @@ header .quiet:hover { background: rgb(255 255 255 / .14); }
 #find input { border: 0; }
 nav { display: flex; }
 .chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; background: var(--ground); border-inline: 1px solid var(--line); }
-.chat-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 8px 8px 16px; font-size: 18px; border-bottom: 1px solid var(--line); }
+.chat-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; font-size: 18px; border-bottom: 1px solid var(--line); }
 .chat-head .quiet { font-size: 14px; }
+.chat-head strong { flex: 1; }
+#close-genie { padding: 9px; display: grid; }
+.app.no-genie { grid-template-columns: minmax(0, 1fr) 290px; }
+.no-genie .chat { display: none; }
+#open-genie { position: fixed; right: 20px; bottom: 20px; z-index: 4; display: flex; align-items: center; gap: 8px; padding: 6px 20px 6px 10px; border-radius: 99px; background: var(--leaf); color: #fff; font-weight: 700; box-shadow: 0 4px 16px rgb(15 46 39 / .28); }
+#open-genie:hover { background: #0f2e27; }
 .tabs { display: none; }
 #log { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 #log > * { width: 100%; max-width: 680px; margin-inline: auto; }
@@ -187,6 +193,7 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
   #browse { grid-row: 2 / 4; }
   aside { grid-area: 2 / 2; max-height: 40dvh; border-left: 1px solid var(--line); }
   .chat { grid-area: 3 / 2; }
+  .no-genie aside { grid-row: 2 / 4; max-height: none; }
 }
 @media (max-width: 860px) {
   .welcome { grid-template: none / minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -207,6 +214,10 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
   .offer img { width: 128px; height: 128px; }
   .tops .card-r { flex-basis: 176px; }
   .cards { grid-template-columns: 1fr 1fr; gap: 20px 12px; }
+  /* On a phone the tabs open and close Genie */
+  .app.no-genie { grid-template-columns: minmax(0, 1fr); }
+  .app[data-tab="genie"] .chat { display: grid; }
+  #open-genie, #close-genie { display: none; }
   .tabs { grid-area: 3 / 1; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); background: var(--paper); padding: 6px; }
   .tabs [aria-pressed="true"] { background: var(--leaf-soft); color: var(--leaf); font-weight: 700; }
   #cart-count:not(:empty) { background: var(--turmeric); color: var(--ink); border-radius: 99px; padding: 1px 8px; font-size: 13px; }
