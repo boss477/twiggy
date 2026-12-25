@@ -114,6 +114,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - Streaming replies with a tool trace you can open
 - "My usual", from past orders
 - Live order tracking in the chat, and the chat stays after a page refresh
+- Group orders: share a link, everyone adds their own dishes on their own phone, and the host orders. Each dish is checked against the person who will eat it
 - Voice input and spoken replies, in browsers that support them (Chrome does)
 - Hinglish
 - Photos of 45 of the 46 dishes from Wikimedia Commons, credited on [/credits](https://twiggy-genie.iidaworkzz.workers.dev/credits). The last one has our own drawing, because the only photos found showed egg in a vegetarian dish

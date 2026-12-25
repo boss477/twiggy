@@ -22,6 +22,12 @@ const MAX_HISTORY = 40;
 
 type Cart = Awaited<ReturnType<typeof viewCart>>;
 
+function groupNote({ group }: Cart): string {
+  if (!group) return "";
+  return `\nThis is a group order with ${group.people.join(", ")}. The user can only change their own dishes, not ones marked for someone else. Every dish must come from the restaurant already in the cart. ` +
+    (group.you_are_host ? "The user is the host and orders for everyone." : "Only the host can order. After adding a dish, don't preview it or ask for a yes: say the host will place the order.");
+}
+
 function systemPrompt(user: User, usual: { restaurant: string; items: string }[], cart: Cart): string {
   const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
   return `You are Genie, the ordering assistant inside Twiggy, a food delivery app in India. It is ${time}.
@@ -29,7 +35,7 @@ function systemPrompt(user: User, usual: { restaurant: string; items: string }[]
 THE USER (already saved, never ask for it again)
 Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. City: ${user.city}. Budget: ${user.budget ? `₹${user.budget}` : "not set"}.
 Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.
-Cart when this message arrived: ${cart.items.length ? `${cart.items.map((i) => `${i.quantity} x ${i.name}`).join(", ")} from ${cart.restaurant?.name}, total ₹${cart.total}` : "empty"}. The user can also change it on the page, so this line is right and older messages may be out of date.
+Cart when this message arrived: ${cart.items.length ? `${cart.items.map((i) => `${i.quantity} x ${i.name}${i.person ? ` (for ${i.person})` : ""}`).join(", ")} from ${cart.restaurant?.name}, total ₹${cart.total}` : "empty"}. The user can also change it on the page, so this line is right and older messages may be out of date.${groupNote(cart)}
 
 ASK OR ACT
 - Act without asking if the request names at least one of: a dish, cuisine, meal type, diet, spice level, price or time. "veg thali", "south indian breakfast", "vegan-ish and mild" and "jain dinner" are all enough. A diet or allergy alone is enough too. Pick ONE best match yourself, put it in the cart and preview it. Don't make the user choose from a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
@@ -141,7 +147,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     if (result.confirmation_id) awaitingUser.add(result.confirmation_id);
     if (name === "add_to_cart" && !response.isError) {
       cartChanged = true;
-      cartNeedsPreview = result.items.length > 0;
+      cartNeedsPreview = result.items.length > 0 && result.group?.you_are_host !== false;
     }
     if (name === "preview_order") cartNeedsPreview = false;
     if (name === "search_restaurants" && result.total_found > 0) foundDishes = true;

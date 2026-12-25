@@ -95,6 +95,10 @@ aside { overflow-y: auto; padding: 16px; background: var(--ground); }
 .bill .total { display: flex; justify-content: space-between; font-weight: 600; font-size: 18px; }
 .steps { grid-column: 2; display: flex; align-items: center; gap: 6px; }
 .steps button { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
+.group { display: grid; gap: 8px; border-top: 1px dashed var(--muted); padding-top: 12px; }
+.group p { overflow-wrap: anywhere; }
+.invite { border: 1px solid var(--line); }
+.guest { display: grid; gap: 14px; }
 .mark { width: 15px; height: 15px; margin-top: 3px; border: 2px solid; border-radius: 3px; display: grid; place-items: center; }
 .mark::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mark.veg { color: var(--veg); } .mark.egg { color: var(--egg); } .mark.nonveg { color: var(--nonveg); }

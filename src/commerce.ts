@@ -1,8 +1,9 @@
 // All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
 import {
-  blockedReason, CANCEL_WINDOW_MS, orderStatus, RuleError, secondConfirmationReasons, travelMinutes,
+  blockedReason, CANCEL_WINDOW_MS, orderStatus, RuleError, secondConfirmationReasons, shareReasons, travelMinutes,
   unverifiableAllergens, withinHours, type Dish, type User,
 } from "./rules";
+import { groupOf, type Member } from "./group";
 
 const CONFIRMATION_TTL_MS = 10 * 60_000;
 const MAX_QUANTITY = 50;
@@ -110,35 +111,44 @@ export async function getMenu(db: D1Database, user: User, restaurantId: string) 
 
 // ---------- Cart ----------
 
+/** The user's own cart, or everyone's carts together if they are in a group order. */
 async function readCart(db: D1Database, user: User) {
+  const group = await groupOf(db, user);
+  const people: Member[] = group?.members ?? [{ ...user, name: "" }];
   const { results } = await db.prepare(
-    "SELECT d.*, c.quantity FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? ORDER BY d.id")
-    .bind(user.id).all<DishRow & { quantity: number }>();
-  const lines = results.map(({ quantity, ...row }) => ({ dish: toDish(row), quantity }));
+    `SELECT d.*, c.quantity, c.user_id FROM cart_items c JOIN dishes d ON d.id = c.dish_id
+     WHERE c.user_id IN (SELECT value FROM json_each(?)) ORDER BY d.id, c.user_id`)
+    .bind(JSON.stringify(people.map((p) => p.id))).all<DishRow & { quantity: number; user_id: string }>();
+  const lines = results.map(({ quantity, user_id, ...row }) => ({ dish: toDish(row), quantity, eater: people.find((p) => p.id === user_id)! }));
   const restaurant = lines.length ? await getRestaurant(db, lines[0].dish.restaurant_id) : null;
   const total = lines.reduce((sum, l) => sum + l.dish.price * l.quantity, 0);
   const eta = restaurant && Math.max(...lines.map((l) => l.dish.prep_minutes)) + travelMinutes(restaurant, user);
-  // Any change to dishes, quantities or prices changes this string, which invalidates older confirmations.
-  const snapshot = JSON.stringify(lines.map((l) => [l.dish.id, l.quantity, l.dish.price]));
-  return { lines, restaurant, total, eta, snapshot };
+  // Any change to people, dishes, quantities or prices changes this string, which invalidates older confirmations.
+  const snapshot = JSON.stringify(lines.map((l) => [l.eater.id, l.dish.id, l.quantity, l.dish.price]));
+  return { group, lines, restaurant, total, eta, snapshot };
 }
 
-export async function viewCart(db: D1Database, user: User) {
-  const cart = await readCart(db, user);
+export const viewCart = async (db: D1Database, user: User) => cartView(await readCart(db, user), user);
+
+function cartView(cart: Awaited<ReturnType<typeof readCart>>, user: User) {
   return {
     restaurant: cart.restaurant && { id: cart.restaurant.id, name: cart.restaurant.name },
-    items: cart.lines.map(({ dish, quantity }) => ({
+    items: cart.lines.map(({ dish, quantity, eater }) => ({
       dish_id: dish.id, name: dish.name, price: dish.price, quantity, line_total: dish.price * quantity,
       veg_type: dish.veg_type, spice_level: dish.spice_level,
+      ...(eater.id !== user.id && { person: eater.name }), // only on dishes that belong to someone else
     })),
     total: cart.total, eta_minutes: cart.eta,
+    ...(cart.group && { group: { you_are_host: cart.group.host_id === user.id, people: cart.group.members.map((m) => m.name) } }),
   };
 }
 
 async function cartAfterChange(db: D1Database, user: User) {
   const cart = await viewCart(db, user);
   // Models tend to skip the preview after an edit, so the tool result itself says what comes next.
-  const next_step = cart.items.length
+  const next_step = cart.group && !cart.group.you_are_host
+    ? "This is a group order. Tell the user what they have so far, and that the host will place the order. Do not call preview_order."
+    : cart.items.length
     ? "Not ready to order. When the cart is final, call preview_order before replying to the user."
     : "The cart is empty. Add a dish before previewing.";
   return { ...cart, next_step };
@@ -166,7 +176,7 @@ export async function addToCart(db: D1Database, user: User, { dish_id, quantity 
     throw new RuleError("DIFFERENT_RESTAURANT",
       `The cart already has dishes from ${cart.restaurant.name}. An order can only have one restaurant. Remove those dishes first if the user agrees.`);
   }
-  const current = cart.lines.find((l) => l.dish.id === dish.id)?.quantity ?? 0;
+  const current = cart.lines.find((l) => l.dish.id === dish.id && l.eater.id === user.id)?.quantity ?? 0;
   if ((mode === "add" ? current : 0) + quantity > MAX_QUANTITY) {
     throw new RuleError("INVALID_QUANTITY", `At most ${MAX_QUANTITY} of one dish can be ordered.`);
   }
@@ -187,15 +197,31 @@ function checkCanDeliver(r: Restaurant, user: User) {
 async function checkedCart(db: D1Database, user: User) {
   const cart = await readCart(db, user);
   if (!cart.restaurant || cart.eta === null) throw new RuleError("EMPTY_CART", "The cart is empty. Add a dish first.");
+  if (cart.group && cart.group.host_id !== user.id) {
+    throw new RuleError("ONLY_HOST_ORDERS", "This is a group order, so only its host can preview, order and pay. The user can still change their own dishes.");
+  }
   checkCanDeliver(cart.restaurant, user);
-  for (const { dish } of cart.lines) {
-    const reason = blockedReason(user, dish);
+  if (cart.lines.some((l) => l.dish.restaurant_id !== cart.restaurant!.id)) { // two friends can add at the same moment
+    throw new RuleError("DIFFERENT_RESTAURANT", "The cart has dishes from two restaurants. An order can only have one, so remove some.");
+  }
+  for (const { dish, eater } of cart.lines) {
+    const reason = blockedReason(eater, dish);
+    // A friend's allergies are private, so the host only hears that the dish no longer fits.
+    if (reason && eater.id !== user.id) throw new RuleError("DISH_BLOCKED", `${dish.name} no longer fits ${eater.name}'s diet or allergies. ${eater.name} has to remove it.`);
     if (reason) throw new RuleError("DISH_BLOCKED", `${dish.name} ${reason}. Remove it from the cart.`);
   }
   return { ...cart, restaurant: cart.restaurant, eta: cart.eta };
 }
 
 // ---------- Preview and order ----------
+
+/** The host pays, so the whole total counts against the host's budget. Each friend's own dishes count against theirs. */
+function askTwiceReasons(cart: Awaited<ReturnType<typeof checkedCart>>, user: User): string[] {
+  const shares = (cart.group?.members ?? []).filter((m) => m.id !== user.id).map((m) => ({
+    ...m, share: cart.lines.filter((l) => l.eater.id === m.id).reduce((sum, l) => sum + l.dish.price * l.quantity, 0),
+  }));
+  return [...secondConfirmationReasons(cart.total, user.budget), ...shareReasons(shares)];
+}
 
 export async function previewOrder(db: D1Database, user: User, maxTotal?: number) {
   const cart = await checkedCart(db, user);
@@ -213,9 +239,12 @@ export async function previewOrder(db: D1Database, user: User, maxTotal?: number
   }
   const unknown = unverifiableAllergens(user);
   if (unknown.length) warnings.push(`The menu has no data on ${unknown.join(", ")}, so Twiggy can't check for it.`);
-  const reasons = secondConfirmationReasons(cart.total, user.budget);
+  for (const m of cart.group?.members ?? []) {
+    if (m.id !== user.id && unverifiableAllergens(m).length) warnings.push(`${m.name} has an allergy the menu has no data on, so Twiggy can't check for it.`);
+  }
+  const reasons = askTwiceReasons(cart, user);
   return {
-    confirmation_id: id, expires_at: new Date(expiresAt).toISOString(), ...(await viewCart(db, user)), address: user.address,
+    confirmation_id: id, expires_at: new Date(expiresAt).toISOString(), ...cartView(cart, user), address: user.address,
     needs_second_confirmation: reasons.length > 0, second_confirmation_reasons: reasons, warnings,
   };
 }
@@ -233,7 +262,7 @@ export async function placeOrder(db: D1Database, user: User, confirmationId: str
   }
 
   // The first attempt is always refused, even with confirm_again=true, so an agent can't skip the second question.
-  const reasons = secondConfirmationReasons(cart.total, user.budget);
+  const reasons = askTwiceReasons(cart, user);
   if (reasons.length && !(confirmation.asked_again_at && confirmAgain)) {
     await db.prepare("UPDATE confirmations SET asked_again_at = ? WHERE id = ?").bind(Date.now(), confirmationId).run();
     throw new RuleError("SECOND_CONFIRMATION_REQUIRED",
@@ -244,16 +273,19 @@ export async function placeOrder(db: D1Database, user: User, confirmationId: str
   const orderId = `ord_${crypto.randomUUID()}`;
   const now = Date.now();
   const ifPlaced = "EXISTS (SELECT 1 FROM orders WHERE id = ?)";
+  const byDish = [...Map.groupBy(cart.lines, (l) => l.dish.id).values()]; // two friends can want the same dish
   const [placed] = await db.batch([
     db.prepare(
       `INSERT INTO orders (id,user_id,restaurant_id,confirmation_id,total,address,eta_minutes,placed_at)
        SELECT ?,?,?,id,?,?,?,? FROM confirmations WHERE id = ? AND user_id = ? AND used_at IS NULL AND expires_at > ?`)
       .bind(orderId, user.id, cart.restaurant.id, cart.total, user.address, cart.eta, now, confirmationId, user.id, now),
-    ...cart.lines.map(({ dish, quantity }) =>
+    ...byDish.map((lines) =>
       db.prepare(`INSERT INTO order_items SELECT ?,?,?,?,? WHERE ${ifPlaced}`)
-        .bind(orderId, dish.id, dish.name, dish.price, quantity, orderId)),
+        .bind(orderId, lines[0].dish.id, lines[0].dish.name, lines[0].dish.price, lines.reduce((n, l) => n + l.quantity, 0), orderId)),
     db.prepare(`UPDATE confirmations SET used_at = ? WHERE id = ? AND ${ifPlaced}`).bind(now, confirmationId, orderId),
-    db.prepare(`DELETE FROM cart_items WHERE user_id = ? AND ${ifPlaced}`).bind(user.id, orderId),
+    // Only the dishes in this order. One that a friend added a moment too late stays in their own cart.
+    ...cart.lines.map((l) => db.prepare(`DELETE FROM cart_items WHERE user_id = ? AND dish_id = ? AND ${ifPlaced}`).bind(l.eater.id, l.dish.id, orderId)),
+    ...["group_members", "order_groups"].map((table) => db.prepare(`DELETE FROM ${table} WHERE code = ? AND ${ifPlaced}`).bind(cart.group?.code ?? "", orderId)),
   ]);
   if (placed.meta.changes === 0) throw new RuleError("CONFIRMATION_USED", "This confirmation id was already used for an order.");
   return trackOrder(db, user, orderId);

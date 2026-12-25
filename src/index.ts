@@ -5,6 +5,7 @@ import { z } from "zod";
 import { chatTurns, clearChat, runTurn, type LlmEnv } from "./agent";
 import * as auth from "./auth";
 import * as commerce from "./commerce";
+import * as group from "./group";
 import { handleMcp } from "./mcp";
 import { RuleError, type User } from "./rules";
 
@@ -32,6 +33,8 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 app.post("/api/eval/token", async (c) => c.json({ token: await auth.createEvalUser(c.env.DB, await body(c, auth.profileSchema)) }));
 app.post("/api/signup", async (c) => c.json({ token: await auth.signup(c.env.DB, await body(c, auth.signupSchema)) }, 201));
 app.post("/api/login", async (c) => c.json({ token: await auth.login(c.env.DB, await body(c, auth.loginSchema)) }));
+
+app.get("/api/invite/:code", async (c) => c.json(await group.getInvite(c.env.DB, c.req.param("code"))));
 
 // ---------- Everything below needs a bearer token ----------
 
@@ -75,6 +78,16 @@ app.post("/api/orders", async (c) => {
 app.get("/api/orders/:id", async (c) => c.json(await commerce.trackOrder(c.env.DB, c.get("user"), c.req.param("id"))));
 app.post("/api/orders/:id/cancel", async (c) => c.json(await commerce.cancelOrder(c.env.DB, c.get("user"), c.req.param("id"))));
 
+// Letters only and short, because the host's Genie reads the names friends type.
+const name = z.string().trim().regex(/^[\p{L}\p{M} .'-]{1,20}$/u, "Use up to 20 letters.");
+app.get("/api/group", async (c) => c.json({ code: (await group.groupOf(c.env.DB, c.get("user")))?.code ?? null }));
+app.post("/api/group", async (c) => c.json(await group.createGroup(c.env.DB, c.get("user"), (await body(c, z.object({ name }))).name), 201));
+app.post("/api/group/join", async (c) => {
+  const input = await body(c, z.object({ code: z.string(), name }));
+  await group.joinGroup(c.env.DB, c.get("user"), input.code, input.name);
+  return c.json({ ok: true });
+});
+app.delete("/api/group", async (c) => { await group.leaveGroup(c.env.DB, c.get("user")); return c.json({ ok: true }); });
 
 // ---------- Genie ----------
 

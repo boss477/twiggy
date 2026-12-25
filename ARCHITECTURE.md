@@ -19,12 +19,13 @@ One Cloudflare Worker serves all of it.
 |---|---|
 | `src/rules.ts` | Guardrails, delivery time, opening hours, order status. No database or network, so it is easy to test |
 | `src/commerce.ts` | Search, cart, preview, order. REST and MCP both use it |
+| `src/group.ts` | Group orders: start, join by link, leave |
 | `src/mcp.ts` | The 8 tools with typed inputs and outputs |
 | `src/agent.ts` | Genie's loop, prompt and conversation memory |
 | `src/llm.ts` | One streaming model call, with a main and a backup provider |
 | `src/auth.ts` | Accounts, tokens and profiles |
 | `src/index.ts` | HTTP routes |
-| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `art.js` (dish pictures) |
+| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `art.js` (dish pictures) |
 
 ## Why the confirmation id lives in code
 
@@ -48,6 +49,18 @@ A prompt that says "ask first" is a request. A missing database row is a fact.
 | Changed delivery address | No tool accepts an address. It comes only from the profile |
 | Closed restaurants | `is_open: false` can't be added, previewed or ordered |
 | Other people's data | Every cart and order query includes the user id from the token |
+
+## Group orders
+
+Everyone keeps their own cart rows, tied to their own profile. A group only joins those carts together when they are read, so the existing rules keep working for each person:
+
+- **Food:** a dish is checked against the person who will eat it, when it is added and again at preview and order. A vegetarian host and a friend who eats chicken can order together.
+- **Confirmation:** only the host can preview and order. The preview holds everyone's dishes, so any change by a friend makes the host's confirmation invalid.
+- **Spending:** the host's limits apply to the whole total. A friend's share above their own budget also makes the server ask twice.
+- **Privacy:** friends see each other's names and dishes. The host learns that a dish no longer fits someone, but not why.
+- **Names:** Genie reads them, so they are limited to 20 letters. That leaves little room for hidden instructions, and the server's rules hold either way.
+
+The link holds a random code, and anyone who has it can join until the order is placed. The page asks for the shared cart every 4 seconds. That is simpler than a live connection, but changes show up to 4 seconds late.
 
 ## How Genie decides to ask or act
 

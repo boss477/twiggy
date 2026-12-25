@@ -1,6 +1,7 @@
 // The food-app side of the page: cuisines, filters, restaurant cards, menus and a normal checkout. No AI involved.
 import { CUISINE_NAMES, cuisineArt, dishArt } from "./art.js";
 import { $, el, json, state } from "./core.js";
+import { dishLabel } from "./group.js";
 
 const QUICK = [["Under 30 min", "max_eta_minutes", 30], ["Rated 4+", "min_rating", 4], ["Dishes under ₹200", "max_price", 200], ["Spicy", "min_spice", 3]];
 const filters = { cuisine: null, query: "", quick: new Set() };
@@ -13,7 +14,7 @@ export function setUpBrowse(handlers) {
   $("#find").addEventListener("submit", (event) => { event.preventDefault(); filters.query = $("#query").value.trim(); showHome(); });
 }
 
-function toast(message, action) {
+export function toast(message, action) {
   $("#toast")?.remove();
   const box = el("div", { id: "toast", role: "status" }, el("span", { textContent: message }));
   if (action) box.append(el("button", { textContent: action.label, onclick: () => { box.remove(); action.run(); } }));
@@ -100,7 +101,7 @@ function dishRow(d, r) {
 /** Shows ADD, or − 2 + when the dish is in the cart. Runs whenever the cart changes, also when Genie changes it. */
 export function refreshSteppers() {
   document.querySelectorAll(".add").forEach((box) => {
-    const quantity = state.cart?.items.find((i) => i.dish_id === box.dish.id)?.quantity ?? 0;
+    const quantity = state.cart?.items.find((i) => i.dish_id === box.dish.id && !i.person)?.quantity ?? 0;
     const set = (n) => () => setQuantity(box.dish.id, n);
     box.classList.toggle("active", quantity > 0);
     box.replaceChildren(...(quantity
@@ -115,7 +116,8 @@ export async function setQuantity(dish_id, quantity) {
   try {
     onCart(await json("/api/cart", "POST", { dish_id, quantity, mode: "set" }));
   } catch (error) {
-    if (error.code !== "DIFFERENT_RESTAURANT") return toast(error.message);
+    const shared = state.cart.items.some((i) => i.person); // friends' dishes can't be cleared from here
+    if (error.code !== "DIFFERENT_RESTAURANT" || shared) return toast(error.message);
     toast(`Your cart has dishes from ${state.cart.restaurant.name}. An order can only have one restaurant.`, { label: "Start a new cart", run: async () => {
       for (const item of state.cart.items) await json("/api/cart", "POST", { dish_id: item.dish_id, quantity: 0, mode: "set" });
       await setQuantity(dish_id, quantity);
@@ -148,7 +150,7 @@ export async function checkout() {
     }
   };
   dialog.replaceChildren(el("form", { method: "dialog" }, el("h2", { textContent: "Check your order" }),
-    el("p", { textContent: `${preview.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from ${preview.restaurant.name}` }),
+    el("p", { textContent: `${preview.items.map(dishLabel).join(", ")} from ${preview.restaurant.name}` }),
     el("p", { className: "muted", textContent: `To ${preview.address}, in about ${preview.eta_minutes} minutes` }),
     ...preview.warnings.map((w) => el("p", { className: "late", textContent: w })), note,
     el("div", { className: "row" }, el("button", { className: "quiet", textContent: "Go back" }), button)));

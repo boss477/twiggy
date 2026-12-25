@@ -3,6 +3,8 @@ DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS confirmations;
 DROP TABLE IF EXISTS cart_items;
+DROP TABLE IF EXISTS group_members;
+DROP TABLE IF EXISTS order_groups;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS dishes;
@@ -38,6 +40,13 @@ CREATE TABLE cart_items (
   user_id TEXT NOT NULL REFERENCES users(id), dish_id TEXT NOT NULL REFERENCES dishes(id),
   quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 50), PRIMARY KEY (user_id, dish_id)
 );
+CREATE TABLE order_groups ( -- the code in the shared link is the only way in
+  code TEXT PRIMARY KEY, host_id TEXT NOT NULL UNIQUE REFERENCES users(id)
+);
+CREATE TABLE group_members ( -- includes the host. A user is in at most one group
+  user_id TEXT PRIMARY KEY REFERENCES users(id), code TEXT NOT NULL REFERENCES order_groups(code), name TEXT NOT NULL
+);
+CREATE INDEX idx_group_members_code ON group_members(code);
 CREATE TABLE confirmations (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
   cart_snapshot TEXT NOT NULL, total INTEGER NOT NULL,

@@ -21,8 +21,10 @@ const cart = z.object({
   items: z.array(z.object({
     dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number(), line_total: z.number(),
     veg_type: z.enum(["veg", "egg", "nonveg"]), spice_level: z.number(),
+    person: z.string().optional(), // in a group order: the friend this dish belongs to
   })),
   total: z.number(), eta_minutes: z.number().nullable(),
+  group: z.object({ you_are_host: z.boolean(), people: z.array(z.string()) }).optional(),
 });
 const order = z.object({
   order_id: z.string(),

@@ -30,7 +30,7 @@ export function normaliseAllergens(input: string[]): string[] {
   return [...new Set(names.flatMap((a) => ALLERGEN_ALIASES[a] ?? [a]))];
 }
 
-export function unverifiableAllergens(user: User): string[] {
+export function unverifiableAllergens(user: Pick<User, "allergens">): string[] {
   return user.allergens.filter((a) => !KNOWN_ALLERGENS.includes(a));
 }
 
@@ -57,6 +57,11 @@ export function secondConfirmationReasons(total: number, budget: number | null):
   if (total > HIGH_VALUE_LIMIT) reasons.push(`the total of ₹${total} is above ₹${HIGH_VALUE_LIMIT}`);
   if (budget !== null && total > budget) reasons.push(`the total of ₹${total} is above the user's budget of ₹${budget}`);
   return reasons;
+}
+
+/** In a group order, a friend whose own dishes cost more than their budget also means asking twice. */
+export function shareReasons(shares: { name: string; share: number; budget: number | null }[]): string[] {
+  return shares.filter((s) => s.budget !== null && s.share > s.budget).map((s) => `${s.name}'s share of ₹${s.share} is above the budget they set`);
 }
 
 // ---------- Distance, ETA and opening hours ----------

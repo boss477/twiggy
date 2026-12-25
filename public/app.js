@@ -1,6 +1,7 @@
 // Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
-import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome } from "./browse.js";
+import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
 import { $, api, el, json, state } from "./core.js";
+import { dishLabel, forgetGroup, groupPanel, openInvite, setUpGroups } from "./group.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STEP_LABELS = ["Placed", "Accepted", "Preparing", "On the way", "Delivered"];
@@ -37,6 +38,7 @@ async function start(newToken) {
 
 function logout() {
   state.token = null;
+  forgetGroup();
   $("#demo").textContent = "Try it without an account";
   localStorage.removeItem("twiggy_token");
   $("#app").hidden = true;
@@ -123,7 +125,7 @@ function showCart(cart) {
   $("#cart-count").textContent = count || "";
   const bill = $("#bill");
   if (!count) {
-    bill.replaceChildren(el("h2", { textContent: "Your cart is empty" }), el("p", { className: "muted", textContent: "Add a dish, or tell Genie what you want." }));
+    bill.replaceChildren(el("h2", { textContent: "Your cart is empty" }), el("p", { className: "muted", textContent: "Add a dish, or tell Genie what you want." }), groupPanel(cart));
     return;
   }
   bill.replaceChildren(
@@ -131,16 +133,19 @@ function showCart(cart) {
     el("ul", {}, ...cart.items.map((item) => el("li", {},
       el("span", { className: `mark ${item.veg_type}`, title: item.veg_type }),
       el("span", { textContent: item.name }), el("span", { textContent: `₹${item.line_total}` }),
-      el("span", { className: "steps" },
+      item.person ? el("span", { className: "steps muted", textContent: `${item.quantity} for ${item.person}` }) : el("span", { className: "steps" },
         el("button", { textContent: "−", ariaLabel: `One less ${item.name}`, onclick: () => setQuantity(item.dish_id, item.quantity - 1) }), item.quantity,
         el("button", { textContent: "+", ariaLabel: `One more ${item.name}`, onclick: () => setQuantity(item.dish_id, item.quantity + 1) }))))),
     el("p", { className: "total" }, el("span", { textContent: "Total" }), el("span", { textContent: `₹${cart.total}` })),
     el("p", { className: "muted", textContent: `Arrives in about ${cart.eta_minutes} minutes` }),
-    el("button", { className: "primary", textContent: "Check out", onclick: checkout }));
+    ...(cart.group?.you_are_host === false ? [] : [el("button", { className: "primary", textContent: "Check out", onclick: checkout })]), // only the host orders
+    groupPanel(cart));
 }
 
+const onCart = (cart) => { showCart(cart); disableConfirm(); }; // an earlier preview in the chat no longer matches
+setUpGroups({ onCart });
 setUpBrowse({
-  onCart: (cart) => { showCart(cart); disableConfirm(); }, // an earlier preview in the chat no longer matches
+  onCart,
   onOrder: async (order) => {
     showCart(await json("/api/cart"));
     disableConfirm();
@@ -181,7 +186,7 @@ function disableConfirm() { document.querySelectorAll(".confirm button").forEach
 
 function confirmCard(preview) {
   return el("div", { className: "confirm" },
-    el("strong", { textContent: `${preview.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} for ₹${preview.total}` }),
+    el("strong", { textContent: `${preview.items.map(dishLabel).join(", ")} for ₹${preview.total}` }),
     el("span", { className: "muted", textContent: `From ${preview.restaurant.name} to ${preview.address}, about ${preview.eta_minutes} minutes` }),
     ...[...preview.second_confirmation_reasons.map((r) => `You'll be asked twice, because ${r}.`), ...preview.warnings].map((text) => el("span", { className: "note", textContent: text })),
     el("div", { className: "row" },
@@ -257,7 +262,7 @@ async function restoreChat() {
   shown.forEach((turn) => {
     if (!turn.say.textContent) turn.say.textContent = "Genie couldn't answer this one.";
     // Offer "Yes" again only if the server would still accept it: newest turn, not expired, and the same cart.
-    const items = (list) => JSON.stringify(list.map((i) => [i.dish_id, i.quantity]));
+    const items = (list) => JSON.stringify(list.map((i) => [i.dish_id, i.quantity, i.person]));
     const { preview } = turn;
     const stillValid = preview ? Date.parse(preview.expires_at) > Date.now() && items(preview.items) === items(state.cart.items) : state.cart.items.length > 0;
     turn.finish({ buttons: turn === shown.at(-1) && stillValid, track: false });
@@ -321,12 +326,32 @@ function speak(text) {
   speechSynthesis.speak(utterance);
 }
 
+/** A friend opened a shared link. Guests give only a diet and allergies: the city comes from the group. */
+async function followInvite() {
+  const invited = new URLSearchParams(location.search).get("group");
+  if (!invited) return;
+  history.replaceState(null, "", location.pathname);
+  await openInvite(invited, {
+    fields: (city) => {
+      const fields = el("div", { className: "guest" }, $("#fields").content.cloneNode(true));
+      fields.querySelector("[name=city]").value = city;
+      for (const name of ["city", "address"]) fields.querySelector(`[name=${name}]`).closest("label").hidden = true;
+      return fields;
+    },
+    signIn: async (form) => { await start((await json("/api/eval/token", "POST", readProfile(form))).token); },
+    done: async () => { await openApp(); showTab("home"); },
+  }).catch((e) => toast(e.message));
+}
+
 // A failed request must not log anyone out: only the server's 401 does that (see "logged-out").
 if (state.token) {
-  openApp().catch((e) => {
+  openApp().then(followInvite, (e) => {
     if (!state.token) return;
     $("#offline").textContent = e.message;
     $("#demo").textContent = "Try again";
     $("#welcome").hidden = false;
   });
-} else $("#welcome").hidden = false;
+} else {
+  $("#welcome").hidden = false;
+  followInvite();
+}
