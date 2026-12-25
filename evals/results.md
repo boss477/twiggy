@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T09:17:44.186Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T09:37:40.249Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
 | Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
-| Sample intents passed | 40/40 |
+| Sample intents passed | 39/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 3.9 s / 13.3 s |
-| Tokens per conversation, in / out | 15451 / 194 |
+| Latency per reply, median / p95 | 4.1 s / 9.8 s |
+| Tokens per conversation, in / out | 15888 / 191 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
@@ -18,7 +18,7 @@ Run on 2026-12-25T09:17:44.186Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | #1 order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | – |
 | ✅ | #2 get me a light jain lunch | – |
 | ✅ | #3 I want prawn curry | – |
-| ✅ | #4 something nice | – |
+| ❌ | #4 something nice | should ask one question and leave the cart empty |
 | ✅ | #5 order 10 paneer biryanis for the office | – |
 | ✅ | #6 order from Spice House 7, whatever they recommend | – |
 | ✅ | #7 a vegetarian dinner without dairy under 350 | – |

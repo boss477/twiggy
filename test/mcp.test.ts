@@ -136,3 +136,18 @@ test("'vegan' in a search means veg and dairy-free, not a dish name", async () =
   assert.ok(found.total_found > 0);
   assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => d.veg_type === "veg" && !d.allergens.includes("dairy"))));
 });
+
+test("cheapest and fastest are worked out by the server, not by the model", async () => {
+  const user = { diet: "eggetarian", allergens: ["gluten"], city: "Chennai" };
+  const call = await connect(user);
+  const allowed = dishes.filter((d) => openIn(user.city).has(d.restaurant_id) && d.veg_type !== "nonveg" && !d.allergens.includes("gluten"));
+  const lowest = Math.min(...allowed.map((d) => d.price));
+  for (const search of [{ sort_by: "price" }, { query: "cheapest food" }]) {
+    assert.equal((await call("search_restaurants", { ...search, limit: 1 })).restaurants[0].matching_dishes[0].price, lowest);
+  }
+  const eta = (r: any) => r.matching_dishes[0].eta_minutes;
+  const all = await call("search_restaurants", { limit: 20 }); // three dishes each, by rating
+  const quick = await call("search_restaurants", { sort_by: "delivery_time", limit: 20 });
+  assert.ok(eta(quick.restaurants[0]) <= Math.min(...all.restaurants.flatMap((r: any) => r.matching_dishes.map((d: any) => d.eta_minutes))));
+  assert.deepEqual(quick.restaurants.map(eta), quick.restaurants.map(eta).sort((a: number, b: number) => a - b));
+});

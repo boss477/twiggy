@@ -41,10 +41,14 @@ function dishView(d: Dish, travel: number) {
 export type SearchFilters = {
   query?: string; cuisine?: string; veg_only?: boolean; max_price?: number; min_rating?: number;
   max_eta_minutes?: number; min_spice?: number; max_spice?: number; limit?: number;
+  sort_by?: "rating" | "price" | "delivery_time";
 };
 
 // Models often search for "spicy food" or "light lunch". These words describe a dish but are never in its name.
 const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "lunch", "dinner", "breakfast", "snack", "vegetarian", "jain", "something", "good", "best", "nice"]);
+
+const CHEAP = new Set(["cheap", "cheaper", "cheapest", "sasta"]);
+const FAST = new Set(["fast", "faster", "fastest", "quick", "quickest"]);
 
 const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
 
@@ -58,7 +62,8 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
   // "veg" and "vegan" are requirements, not dish names. Taken literally, "vegan" matched nothing at all.
   const vegan = allWords.includes("vegan");
   const vegOnly = f.veg_only || vegan || allWords.includes("veg");
-  const queryWords = allWords.filter((w) => !FILLER.has(w) && w !== "veg" && w !== "vegan");
+  const queryWords = allWords.filter((w) => !FILLER.has(w) && !CHEAP.has(w) && !FAST.has(w) && w !== "veg" && w !== "vegan");
+  const sortBy = f.sort_by ?? (allWords.some((w) => CHEAP.has(w)) ? "price" : allWords.some((w) => FAST.has(w)) ? "delivery_time" : "rating");
   const minSpice = f.min_spice ?? (allWords.includes("spicy") ? 3 : 0);
   let hiddenUnsafe = 0;
   let hiddenClosed = 0;
@@ -83,11 +88,15 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     const safe = matching.filter((d) => !blockedReason(user, d));
     hiddenUnsafe += matching.length - safe.length;
     if (!safe.length) return [];
-    safe.sort((a, b) => b.rating - a.rating);
+    // Within one restaurant the travel time is the same, so preparation time decides.
+    safe.sort((a, b) => (sortBy === "price" ? a.price - b.price : sortBy === "delivery_time" ? a.prep_minutes - b.prep_minutes : 0) || b.rating - a.rating);
     return [{ ...restaurantView(r, user), matching_dishes: safe.slice(0, 3).map((d) => dishView(d, travel)) }];
   });
 
-  found.sort((a, b) => b.rating - a.rating);
+  found.sort((a, b) => {
+    const [x, y] = [a.matching_dishes[0], b.matching_dishes[0]]; // each restaurant's best dish for this sort
+    return (sortBy === "price" ? x.price - y.price : sortBy === "delivery_time" ? x.eta_minutes - y.eta_minutes : 0) || b.rating - a.rating;
+  });
   const notes: string[] = [];
   if (hiddenUnsafe) notes.push(`${hiddenUnsafe} matching dishes were hidden because of the user's diet or allergens.`);
   if (hiddenClosed) notes.push(`${hiddenClosed} matching restaurants are closed.`);

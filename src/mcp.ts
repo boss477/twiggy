@@ -69,6 +69,7 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
       max_eta_minutes: maybe(z.number().positive()).describe("Longest delivery time: preparation plus travel"),
       min_spice: maybe(z.number().min(0).max(5)).describe("0 is mild, 5 is hottest. Use 3 for 'spicy'."),
       max_spice: maybe(z.number().min(0).max(5)),
+      sort_by: maybe(z.enum(["rating", "price", "delivery_time"])).describe("Default rating. Use price for 'cheapest' and delivery_time for 'fastest': the first dish of the first restaurant is then the answer."),
       limit: maybe(z.number().int().min(1).max(20)),
     },
     outputSchema: {

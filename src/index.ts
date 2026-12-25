@@ -61,6 +61,7 @@ const searchQuery = z.object({
   query: z.string().optional(), cuisine: z.string().optional(), veg_only: z.stringbool().optional(),
   max_price: z.coerce.number().optional(), min_rating: z.coerce.number().optional(), max_eta_minutes: z.coerce.number().optional(),
   min_spice: z.coerce.number().optional(), max_spice: z.coerce.number().optional(), limit: z.coerce.number().int().min(1).max(20).optional(),
+  sort_by: z.enum(["rating", "price", "delivery_time"]).optional(),
 });
 const cartChange = z.object({ dish_id: z.string(), quantity: z.number().int().min(0).max(50).optional(), mode: z.enum(["add", "set"]).optional() });
 const preview = z.object({ max_total: z.number().positive().optional() });
