@@ -12,9 +12,10 @@ export function el(tag, props = {}, ...children) {
 }
 
 export async function api(path, method = "GET", body) {
-  const response = await fetch(path, {
+  const request = fetch(path, {
     method, headers: { ...(state.token && { Authorization: `Bearer ${state.token}` }) }, body: body && JSON.stringify(body),
   });
+  const response = await request.catch(() => { throw Object.assign(new Error("Can't reach Twiggy. Check your internet and try again."), { code: "OFFLINE" }); });
   if (!response.ok) {
     if (response.status === 401 && state.token) document.dispatchEvent(new Event("logged-out"));
     const { error, message } = await response.json();

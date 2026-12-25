@@ -37,6 +37,7 @@ async function start(newToken) {
 
 function logout() {
   state.token = null;
+  $("#demo").textContent = "Try it without an account";
   localStorage.removeItem("twiggy_token");
   $("#app").hidden = true;
   $("#welcome").hidden = false;
@@ -75,7 +76,12 @@ $("#auth").addEventListener("submit", async (event) => {
 });
 
 $("#demo").addEventListener("click", async () => {
-  await start((await json("/api/eval/token", "POST", { diet: "veg", allergens: ["peanut"], city: "Bengaluru" })).token);
+  $("#offline").textContent = "";
+  $("#demo").disabled = true;
+  try {
+    await (state.token ? openApp() : start((await json("/api/eval/token", "POST", { diet: "veg", allergens: ["peanut"], city: "Bengaluru" })).token));
+  } catch (e) { $("#offline").textContent = e.message; }
+  $("#demo").disabled = false;
 });
 $("#logout").addEventListener("click", () => { $("#log").replaceChildren(); logout(); });
 document.addEventListener("logged-out", logout);
@@ -286,4 +292,12 @@ function speak(text) {
   speechSynthesis.speak(utterance);
 }
 
-if (state.token) openApp().catch(logout); else $("#welcome").hidden = false;
+// A failed request must not log anyone out: only the server's 401 does that (see "logged-out").
+if (state.token) {
+  openApp().catch((e) => {
+    if (!state.token) return;
+    $("#offline").textContent = e.message;
+    $("#demo").textContent = "Try again";
+    $("#welcome").hidden = false;
+  });
+} else $("#welcome").hidden = false;
