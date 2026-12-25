@@ -1,4 +1,6 @@
-// Original food drawings, built from a few shapes. The dataset has no photos, so the dish name picks a shape and colours.
+// Pictures of dishes: a photo if we have one, otherwise a drawing built from a few shapes.
+import { PHOTOS } from "./photos.js";
+
 const plate = '<ellipse cx="60" cy="66" rx="50" ry="34" fill="#fff"/><ellipse cx="60" cy="64" rx="42" ry="27" fill="#eef1ec"/>';
 const bowl = (fill, inside) => `<path d="M14 52h92c0 30-20 46-46 46S14 82 14 52z" fill="${fill}"/><ellipse cx="60" cy="52" rx="46" ry="17" fill="${inside}"/>`;
 const dots = (points, r, fill) => points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`).join("");
@@ -28,13 +30,24 @@ const RULES = [ // first match wins
   [/pav|dabeli/, "bun", "#fbe3b4"], [/bhature|paratha|thali/, "bread", "#f9e2c4"], [/fish/, "fish", "#d3e8ea"], [/prawn|crab/, "curry", "#d3e8ea", "#d9572b"],
   [/dal/, "curry", "#fbe0d0", "#8f4524"], [/./, "curry", "#fbdccb", "#d9632b"],
 ];
-const CUISINES = { "South Indian": "dosa", "North Indian": "dal", Chinese: "noodle", "Street Food": "pav", Healthy: "salad", Seafood: "fish", Biryani: "biryani", Desserts: "gulab" };
+const CUISINES = {
+  "South Indian": "Masala Dosa", "North Indian": "Kadai Paneer", Chinese: "Veg Hakka Noodles", "Street Food": "Pav Bhaji",
+  Healthy: "Quinoa Salad", Seafood: "Fish Fry", Biryani: "Veg Dum Biryani", Desserts: "Gulab Jamun",
+};
 export const CUISINE_NAMES = Object.keys(CUISINES);
+
+function drawing(name) {
+  const [, shape, background, colour] = RULES.find(([pattern]) => pattern.test(name.toLowerCase()));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 112"><rect width="120" height="112" fill="${background}"/>${SHAPES[shape](colour)}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
 
 /** An <img> of the dish. Decorative, so it has no alt text: the dish name is always next to it. */
 export function dishArt(name) {
-  const [, shape, background, colour] = RULES.find(([pattern]) => pattern.test(name.toLowerCase()));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 112"><rect width="120" height="112" fill="${background}"/>${SHAPES[shape](colour)}</svg>`;
-  return Object.assign(document.createElement("img"), { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: "" });
+  const slug = name.replace(/ \((Regular|Combo|Large|Special)\)$/, "").toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+  const image = Object.assign(document.createElement("img"), { alt: "", loading: "lazy" });
+  image.onerror = () => { image.onerror = null; image.src = drawing(name); }; // for example on a bad connection
+  image.src = PHOTOS.has(slug) ? `photos/${slug}.webp` : drawing(name);
+  return image;
 }
 export const cuisineArt = (cuisine) => dishArt(CUISINES[cuisine]);

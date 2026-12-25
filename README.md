@@ -115,5 +115,5 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - Live order tracking in the chat
 - Voice input and spoken replies, in browsers that support them (Chrome does)
 - Hinglish
-- Original dish drawings, because the dataset has no photos
+- Photos of 45 of the 46 dishes from Wikimedia Commons, credited on [/credits](https://twiggy-genie.iidaworkzz.workers.dev/credits). The last one has our own drawing, because the only photos found showed egg in a vegetarian dish
 - Suggestions that know the time of day

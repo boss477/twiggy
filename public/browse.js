@@ -39,7 +39,7 @@ export async function showHome() {
       button.setAttribute("aria-pressed", filters.quick.has(key));
       return button;
     })),
-    list);
+    list, el("a", { className: "muted", href: "credits.html", textContent: "Photo credits" }));
 
   const params = new URLSearchParams({ limit: 20 });
   if (filters.cuisine) params.set("cuisine", filters.cuisine);

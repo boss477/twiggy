@@ -24,7 +24,7 @@ One Cloudflare Worker serves all of it.
 | `src/llm.ts` | One streaming model call, with a main and a backup provider |
 | `src/auth.ts` | Accounts, tokens and profiles |
 | `src/index.ts` | HTTP routes |
-| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `art.js` (dish drawings) |
+| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `art.js` (dish pictures) |
 
 ## Why the confirmation id lives in code
 
