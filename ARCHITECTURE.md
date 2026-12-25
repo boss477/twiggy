@@ -53,6 +53,30 @@ A prompt that says "ask first" is a request. A missing database row is a fact.
 
 It acts if the request names anything searchable: a dish, cuisine, meal, diet, spice, price or time. It asks one question if there is nothing to search for, or if "it" refers to nothing. Acting is cheap because nothing is bought without a yes, so a wrong guess costs one message, while a needless question slows down every order. This decision is in the prompt and is measured by the evals. Two checks in code back it up. If the model edits the cart but forgets the preview, the code creates it. If it talks about adding a dish but the cart didn't change, it is sent back once to do it.
 
+## Harness engineering
+
+The model is a part we can swap. What makes Genie dependable is the code around it. There are two harnesses, one that runs the model and one that measures it.
+
+**1. The agent harness** (`src/agent.ts`, `src/llm.ts`) wraps every model call:
+
+| Model failure | What the harness does |
+|---|---|
+| Never stops calling tools | Ends the turn after 8 steps |
+| Is down, or silent for 15 seconds | Sends the same request to the next of three models |
+| Orders without asking | Blocks an id created in the same turn, and any order when the newest message isn't a clear yes |
+| Edits the cart but forgets the preview | Creates the preview itself |
+| Says it added a dish when it didn't | Clears that text and sends the model back once |
+| Quotes an old bill after the user edits the cart on the page | Puts the current cart in the prompt with every message |
+
+These checks make Genie more reliable. They are not the safety layer: allergens, diet, confirmation and spending are enforced below the tools, where a different agent meets the same rules.
+
+**2. The test harness** has two levels:
+
+- **Server tests** (`test/`) run on every push, without a model. They cover rules that must never fail, such as three orders sent at once with one confirmation id.
+- **Evals** (`scripts/eval.ts`) hold whole conversations with the running app and a real model, then check the cart, the orders and the dataset. Task success and safety violations are counted separately, because a missed order is a nuisance and an allergen is not.
+
+**How they work together:** a failure seen in an eval or in use is reproduced and then fixed in the server if it is a rule, in the harness if the model is forgetful, and in the prompt only if it is a judgement call. The README lists [what the evals changed](README.md#eval-results).
+
 ## Decisions and trade-offs
 
 | Decision | Gain | Cost |
