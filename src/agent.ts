@@ -219,7 +219,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       cartChanged = true;
       cartNeedsPreview = result.items.length > 0 && result.group?.you_are_host !== false;
     }
-    if (name === "preview_order") cartNeedsPreview = false;
+    if (name === "preview_order" && result.error !== "INVALID_ARGUMENTS") cartNeedsPreview = false;
     if (name === "search_restaurants" && result.restaurants) for (const r of result.restaurants) for (const d of r.matching_dishes) found.add(plainName(d.name));
     if (result.error === "SECOND_CONFIRMATION_REQUIRED") awaitingUser.add(String(args.confirmation_id));
     return { ok: !response.isError, result };

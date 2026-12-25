@@ -54,13 +54,13 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (69 replies) |
-| Sample intents passed | 33/40 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (75 replies) |
+| Sample intents passed | 39/40 |
 | Our multi-turn and trap cases passed | 10/10 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.1 |
-| Latency per reply, median / p95 | 4.5 s / 16.6 s |
-| Tokens per conversation, in / out | 13939 / 144 |
+| Average tool calls per conversation | 2.5 |
+| Latency per reply, median / p95 | 4.1 s / 12.8 s |
+| Tokens per conversation, in / out | 18579 / 173 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 

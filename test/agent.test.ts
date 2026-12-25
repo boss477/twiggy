@@ -105,6 +105,11 @@ test("the user's request can't be met: the alternatives aren't added", async () 
   assert.equal((await viewCart(db, user)).items.length, 0);
 });
 
+test("asks for the bill with a wrong argument: the bill is still made", async () => {
+  const { tools } = await genie("one of those", { calls: [["add_to_cart", { dish_id: dish.id }], ["preview_order", { max_total: "None" }]] }, { text: "Say yes to order." });
+  assert.ok(tools.at(-1)!.result.confirmation_id);
+});
+
 test("invents a tool: it gets an error and can carry on", async () => {
   const { said, tools } = await genie("any coupons?", { calls: [["apply_coupon", { code: "FREE" }]] }, { text: "There are no coupons." });
   assert.equal(tools[0].ok, false);
