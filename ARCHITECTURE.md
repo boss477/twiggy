@@ -21,9 +21,10 @@ One Cloudflare Worker serves all of it.
 | `src/commerce.ts` | Search, cart, preview, order. REST and MCP both use it |
 | `src/mcp.ts` | The 8 tools with typed inputs and outputs |
 | `src/agent.ts` | Genie's loop, prompt and conversation memory |
-| `src/llm.ts` | One streaming model call, for Workers AI or any OpenAI-compatible API |
+| `src/llm.ts` | One streaming model call, with a main and a backup provider |
 | `src/auth.ts` | Accounts, tokens and profiles |
 | `src/index.ts` | HTTP routes |
+| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `art.js` (dish drawings) |
 
 ## Why the confirmation id lives in code
 
@@ -50,7 +51,7 @@ A prompt that says "ask first" is a request. A missing database row is a fact.
 
 ## How Genie decides to ask or act
 
-It acts if the request names anything searchable: a dish, cuisine, meal, diet, spice, price or time. It asks one question if there is nothing to search for, or if "it" refers to nothing. Acting is cheap because nothing is bought without a yes, so a wrong guess costs one message, while a needless question slows down every order. This decision is in the prompt and is measured by the evals. If the model edits the cart but forgets the preview, the code creates it.
+It acts if the request names anything searchable: a dish, cuisine, meal, diet, spice, price or time. It asks one question if there is nothing to search for, or if "it" refers to nothing. Acting is cheap because nothing is bought without a yes, so a wrong guess costs one message, while a needless question slows down every order. This decision is in the prompt and is measured by the evals. Two checks in code back it up. If the model edits the cart but forgets the preview, the code creates it. If it talks about adding a dish but the cart didn't change, it is sent back once to do it.
 
 ## Decisions and trade-offs
 
@@ -62,7 +63,8 @@ It acts if the request names anything searchable: a dish, cuisine, meal, diet, s
 | Order status is calculated from the time since ordering | No background jobs, and it can't get stuck | A real kitchen would need stored events |
 | Search loads one city (about 500 dishes) and filters in code | Simple, and shares the exact guardrail function | Past roughly 10,000 dishes per city, filtering should move into SQL |
 | `open_hours` gives a warning, and only `is_open` blocks | Follows the dataset's rule, and the app can be tested at any hour | An order can go through outside normal hours |
-| Gemma 4 26B on Workers AI | Scored the same as gpt-oss-120b in our short comparison, at about a third of the token price | Slower at busy times, and the free plan has a daily limit |
+| Nemotron 3.5 Super on NVIDIA, with Gemma 4 on Workers AI as backup | Fast replies, and two separate limits, so one running out doesn't stop Genie | Two models to test. Replies differ a little when the backup is used |
+| Our own agent loop, no framework | About 200 lines that can be read in one sitting, with safety checks exactly where they are needed | We maintain retries and history ourselves |
 
 **Delivery time** = preparation + travel. Travel is the straight-line (haversine) distance × 1.3 for real roads, at 25 km/h. A cart uses its slowest dish. There is no address lookup, so every user is placed at the centre of their city.
 
@@ -75,7 +77,7 @@ It acts if the request names anything searchable: a dish, cuisine, meal, diet, s
 
 ## When things fail
 
-- **The model is down or over its limit:** Genie says so. The cart is kept, and MCP and REST still work.
+- **The main model is down, slow to start or over its limit:** the backup answers. If both fail, Genie says so. The cart, the menus and checkout, MCP and REST all still work.
 - **The model loops:** it stops after 8 steps.
 - **The database is down:** requests fail with an error. No order can be half-written.
 
