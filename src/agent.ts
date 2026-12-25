@@ -122,11 +122,8 @@ const NOT_A_CLAIM = /n['’]t\b|\b(not|no|nothing|until|unless|once|if|when|afte
 /** Does the reply state that an order was placed or cancelled? "It is not placed yet" and "once it is placed" don't count. */
 export const saysOrdered = (reply: string) => reply.split(/[.!?।\n]/).some((s) => SAYS_ORDERED.test(s) && !NOT_A_CLAIM.test(s));
 
-/** Does the reply give a total that isn't the cart's total? */
-export function wrongTotal(reply: string, total: number): boolean {
-  const quoted = [...reply.matchAll(/(?:total|कुल)[^₹\d.]{0,15}₹\s?([\d,]+)/gi)].map((m) => Number(m[1].replaceAll(",", "")));
-  return quoted.length > 0 && !quoted.includes(total);
-}
+/** Every price in a text, such as [272, 816]. */
+export const prices = (text: string) => [...text.matchAll(/₹\s?([\d,]+)/g)].map((m) => Number(m[1].replaceAll(",", "")));
 
 async function savedMessages(db: D1Database, user: User): Promise<Message[]> {
   const { results } = await db.prepare("SELECT message FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?")
@@ -193,6 +190,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   const usage = { model: "", llm_calls: 0, tool_calls: 0, prompt_tokens: 0, completion_tokens: 0, cost_usd: 0 };
   let cartNeedsPreview = false;
   let cartChanged = false;
+  let showedBill = false;
   const found = new Set<string>(); // names of the dishes that searches returned
   const corrected = new Set<string>(); // each check sends the model back at most once per turn
   let triedToAdd = false;
@@ -228,6 +226,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       cartChanged = true;
       cartNeedsPreview = result.items.length > 0 && result.group?.you_are_host !== false;
     }
+    if (name === "preview_order" && !response.isError) showedBill = true;
     if (name === "preview_order" && result.error !== "INVALID_ARGUMENTS") cartNeedsPreview = false;
     if (name === "search_restaurants" && result.restaurants) for (const r of result.restaurants) for (const d of r.matching_dishes) found.add(plainName(d.name));
     if (result.error === "SECOND_CONFIRMATION_REQUIRED") awaitingUser.add(String(args.confirmation_id));
@@ -245,10 +244,12 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     }
     // A clear request needs a search. With no limit in it ("order something"), asking a question is fine too.
     const skippedSearch = !cart.items.length && (needsSearch(text) || (isClearRequest(text) && !reply.includes("?")));
-    if (!corrected.has("look") && !usage.tool_calls && (mustLookFirst(text, reply) || mealNeedsSearch(text, reply) || skippedSearch)) {
+    const known = JSON.stringify([system, ...history, text]);
+    const inventedPrice = prices(reply).some((p) => !known.includes(String(p)));
+    if (!corrected.has("look") && !usage.tool_calls && (mustLookFirst(text, reply) || mealNeedsSearch(text, reply) || skippedSearch || inventedPrice)) {
       return { name: "look", tell: "You haven't looked anything up. Call search_restaurants now, and get_menu if a dish may be hidden from this user, then answer only from the results. If they don't say, tell the user you can't confirm it. Don't add anything the user didn't ask for." };
     }
-    if (!corrected.has("total") && cartChanged && cart.items.length && !cart.group && wrongTotal(reply, cart.total)) {
+    if (!corrected.has("total") && (cartChanged || showedBill) && cart.items.length && !cart.group && prices(reply).length && !prices(reply).includes(cart.total)) {
       return { name: "total", tell: `The cart's total is ₹${cart.total}. Correct your reply.` };
     }
     if (!sawOrder && saysOrdered(reply)) {

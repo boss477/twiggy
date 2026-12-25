@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
-import { cuisineIsAGuess, isClearRequest, needsSearch, runTurn, saysOrdered, wrongTotal, type GenieEvent } from "../src/agent";
+import { cuisineIsAGuess, isClearRequest, needsSearch, prices, runTurn, saysOrdered, type GenieEvent } from "../src/agent";
 import { addToCart, trackOrder, viewCart } from "../src/commerce";
 import type { User } from "../src/rules";
 
@@ -69,6 +69,18 @@ test("says it ordered when it didn't: the user never sees that", async () => {
 test("quotes a wrong total: it is sent back once with the right one", async () => {
   const { said } = await genie("order it", { calls: [["add_to_cart", { dish_id: dish.id }]] }, { calls: [["preview_order", {}]] }, { text: "Your total is ₹9,999. Say yes to order." }, { text: `Your total is ₹${dish.price}. Say yes to order.` });
   assert.equal(said, `Your total is ₹${dish.price}. Say yes to order.`);
+});
+
+test("shows a new bill but repeats the old price: it is sent back", async () => {
+  await addToCart(db, user, { dish_id: dish.id, quantity: 3 });
+  const { said } = await genie("show me the bill again", { calls: [["preview_order", {}]] }, { text: `One for ₹${dish.price}. Say yes.` }, { text: `Three for ₹${dish.price * 3}. Say yes.` });
+  assert.equal(said, `Three for ₹${dish.price * 3}. Say yes.`);
+});
+
+test("makes up dishes and prices: it has to search first", async () => {
+  const { said, tools } = await genie("what should I eat tonight?", { text: "Fish curry from Coastal Kitchen for ₹261?" }, { calls: [["search_restaurants", {}]] }, { text: "Which one?" });
+  assert.equal(tools[0].name, "search_restaurants");
+  assert.equal(said, "Which one?");
 });
 
 test("says it found dishes without searching: it has to search first", async () => {
@@ -182,7 +194,5 @@ test("the normal way still works: a yes orders, and Genie may say so", async () 
 test("only real claims count as claims", () => {
   for (const claim of ["Your order has been placed.", "Your Masala Dosa is ordered for ₹272.", "I've ordered it.", "Your order is cancelled.", "Order kar diya hai"]) assert.ok(saysOrdered(claim), claim);
   for (const fine of ["Say yes to place the order.", "Your order is not placed yet.", "Once your order is placed, it takes 20 minutes.", "No order has been placed.", "Shall I order it?", "Last time you had Pav Bhaji.", "क्या मैं ऑर्डर कर दूं?"]) assert.ok(!saysOrdered(fine), fine);
-  assert.ok(wrongTotal("Total is ₹286.", 858));
-  assert.ok(!wrongTotal("Two at ₹1,429 each. The total is ₹2,858.", 2858));
-  assert.ok(!wrongTotal("It costs ₹286.", 858)); // the price of one dish, not a total
+  assert.deepEqual(prices("Two at ₹1,429 each. The total is ₹ 2,858."), [1429, 2858]);
 });
