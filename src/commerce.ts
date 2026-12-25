@@ -1,6 +1,6 @@
 // All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
 import {
-  blockedReason, CANCEL_WINDOW_MS, orderStatus, roadKm, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
+  blockedReason, CANCEL_WINDOW_MS, CITIES, orderStatus, riderProgress, roadKm, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
   unverifiableAllergens, withinHours, type Dish, type PastOrder, type User,
 } from "./rules";
 import { groupOf, type Member } from "./group";
@@ -307,8 +307,9 @@ export async function placeOrder(db: D1Database, user: User, confirmationId: str
 type OrderRow = {
   id: string; restaurant_id: string; restaurant_name: string; total: number; address: string;
   eta_minutes: number; placed_at: number; cancelled_at: number | null;
+  city: string; lat: number; lng: number;
 };
-const ORDER_SELECT = "SELECT o.*, r.name AS restaurant_name FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.user_id = ?";
+const ORDER_SELECT = "SELECT o.*, r.name AS restaurant_name, r.city, r.lat, r.lng FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.user_id = ?";
 
 /** Without an id, tracks the user's latest order. */
 export async function trackOrder(db: D1Database, user: User, orderId?: string) {
@@ -321,6 +322,8 @@ export async function trackOrder(db: D1Database, user: User, orderId?: string) {
     order_id: order.id, status: orderStatus(order.placed_at, order.cancelled_at, Date.now()),
     restaurant: { id: order.restaurant_id, name: order.restaurant_name }, items, total: order.total,
     address: order.address, eta_minutes: order.eta_minutes, placed_at: new Date(order.placed_at).toISOString(),
+    // Every address counts as the centre of its city, as for the delivery time.
+    route: { from: { lat: order.lat, lng: order.lng }, to: CITIES[order.city], rider_progress: riderProgress(order.placed_at, Date.now()) },
   };
 }
 

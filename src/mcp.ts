@@ -26,12 +26,14 @@ const cart = z.object({
   total: z.number(), eta_minutes: z.number().nullable(),
   group: z.object({ you_are_host: z.boolean(), people: z.array(z.string()) }).optional(),
 });
+const point = z.object({ lat: z.number(), lng: z.number() });
 const order = z.object({
   order_id: z.string(),
   status: z.enum(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]),
   restaurant: restaurantRef,
   items: z.array(z.object({ dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number() })),
   total: z.number(), address: z.string(), eta_minutes: z.number(), placed_at: z.string(),
+  route: z.object({ from: point, to: point, rider_progress: z.number() }), // the rider is simulated
 });
 
 /** Some models send null for fields they don't use, so null counts as "not given". */

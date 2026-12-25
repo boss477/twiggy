@@ -27,7 +27,7 @@ One Cloudflare Worker serves all of it. It passes chat, MCP and live tracking to
 | `src/llm.ts` | One streaming model call, with a main and a backup provider |
 | `src/auth.ts` | Accounts, tokens and profiles |
 | `src/index.ts` | HTTP routes |
-| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `art.js` (dish pictures) |
+| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `art.js` (dish pictures), `map.js` (tracking map) |
 
 ## Why the confirmation id lives in code
 
@@ -109,6 +109,8 @@ These checks make Genie more reliable. They are not the safety layer: allergens,
 | Our own agent loop, no framework | About 200 lines that can be read in one sitting, with safety checks exactly where they are needed | We maintain retries and history ourselves |
 
 **Delivery time** = preparation + travel. Travel is the straight-line (haversine) distance × 1.3 for real roads, at 25 km/h. A cart uses its slowest dish. There is no address lookup, so every user is placed at the centre of their city.
+
+**Tracking map:** `map.js` places OpenStreetMap pictures itself, in about 60 lines, so there is no map library to load. The server works out how far the simulated rider is and sends it every 3 seconds. The line is a simple curve, not real roads. The browser asks OpenStreetMap for pictures of the area between the restaurant and the city centre, so OpenStreetMap sees the visitor's IP address, but no address, name or order. Its free pictures are meant for light use, so a real product would pay a map provider. If they don't load, the route still shows.
 
 ## Security
 

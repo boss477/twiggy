@@ -117,7 +117,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - A normal food app next to the chat: offers, cuisines, top rated places, filters, menus and a checkout that doesn't need AI
 - Streaming replies with a tool trace you can open
 - Preference memory: "my usual", and a taste (favourite cuisine, usual spend and spice) counted from past orders. Say "I'm hungry" as a regular and Genie asks "South Indian, as usual?"
-- Live order tracking in the chat with an arrival time, and the chat stays after a page refresh
+- Live order tracking in the chat with an arrival time and a street map. The rider is simulated, and the page says so, and the chat stays after a page refresh
 - Group orders: share a link, everyone adds their own dishes on their own phone, and the host orders. Each dish is checked against the person who will eat it
 - Voice input and spoken replies, in browsers that support them (Chrome does)
 - Hinglish, and Hindi in its own script: "मसाला डोसा" finds the same dishes as "masala dosa"

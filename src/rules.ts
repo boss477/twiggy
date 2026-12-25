@@ -129,6 +129,12 @@ const LIFECYCLE = [
 ] as const;
 export const CANCEL_WINDOW_MS = 60_000; // until PREPARING starts
 
+/** How far the simulated rider is between the restaurant (0) and the user (1). There is no real rider or GPS. */
+export function riderProgress(placedAt: number, now: number): number {
+  const [leaves, arrives] = [LIFECYCLE[3].afterSeconds, LIFECYCLE[4].afterSeconds];
+  return Math.min(1, Math.max(0, ((now - placedAt) / 1000 - leaves) / (arrives - leaves)));
+}
+
 export function orderStatus(placedAt: number, cancelledAt: number | null, now: number): string {
   if (cancelledAt !== null) return "CANCELLED";
   return LIFECYCLE.findLast((s) => now - placedAt >= s.afterSeconds * 1000)?.status ?? "PLACED";

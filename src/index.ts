@@ -131,7 +131,7 @@ app.get("/api/orders/:id/events", async (c) => {
     while (!stream.aborted && order.status !== "DELIVERED" && order.status !== "CANCELLED") {
       await stream.sleep(3000);
       const latest = await commerce.trackOrder(c.env.DB, c.get("user"), order.order_id);
-      if (latest.status !== order.status) await stream.writeSSE({ data: JSON.stringify(latest) });
+      if (latest.status !== order.status || latest.status === "OUT_FOR_DELIVERY") await stream.writeSSE({ data: JSON.stringify(latest) });
       order = latest;
     }
   });

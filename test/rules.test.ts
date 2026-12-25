@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mustLookFirst, toTurns } from "../src/agent";
-import { blockedReason, normaliseAllergens, orderStatus, roadKm, secondConfirmationReasons, tasteOf, travelMinutes, weatherIdea, withinHours, type Dish } from "../src/rules";
+import { blockedReason, normaliseAllergens, orderStatus, riderProgress, roadKm, secondConfirmationReasons, tasteOf, travelMinutes, weatherIdea, withinHours, type Dish } from "../src/rules";
 
 const dish = (d: Partial<Dish>): Dish => ({
   id: "D1", restaurant_id: "R1", name: "Test", veg_type: "veg", jain_friendly: false, spice_level: 1,
@@ -85,6 +85,14 @@ test("a saved chat becomes the same events the live page shows", () => {
     ] },
     { user: "ok", events: [] },
   ]);
+});
+
+test("the rider moves only while the order is out for delivery", () => {
+  for (const seconds of [0, 100, 149]) assert.equal(riderProgress(0, seconds * 1000), 0);
+  assert.equal(orderStatus(0, null, 225_000), "OUT_FOR_DELIVERY");
+  assert.equal(riderProgress(0, 225_000), 0.5);
+  assert.equal(orderStatus(0, null, 300_000), "DELIVERED");
+  assert.equal(riderProgress(0, 900_000), 1);
 });
 
 test("distance and travel time agree", () => {

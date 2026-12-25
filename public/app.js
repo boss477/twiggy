@@ -1,5 +1,6 @@
 // Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
 import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
+import { routeMap } from "./map.js";
 import { $, api, el, icon, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel, forgetGroup, groupPanel, openInvite, setUpGroups } from "./group.js";
 
@@ -227,8 +228,14 @@ async function trackCard(orderId) {
   const cancel = el("button", { className: "quiet", textContent: "Cancel order", onclick: async () => {
     try { update(await json(`/api/orders/${orderId}/cancel`, "POST")); } catch (e) { title.textContent = e.message; cancel.remove(); }
   } });
+  let map;
   function update(order) {
     const step = STEPS.indexOf(order.status);
+    if (order.status === "CANCELLED") map?.box.remove();
+    else {
+      if (!map) arrival.after((map = routeMap(order.route)).box);
+      map.move(order.route.rider_progress);
+    }
     title.textContent = order.status === "CANCELLED" ? "Order cancelled" : `${order.restaurant.name}: ${STEP_LABELS[step]}`;
     items.forEach((item, i) => { item.classList.toggle("done", i <= step); item.classList.toggle("now", i === step); });
     const time = new Date(Date.parse(order.placed_at) + order.eta_minutes * 60_000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -237,7 +244,7 @@ async function trackCard(orderId) {
     if (step === -1 || step >= 2) cancel.remove();
   }
   $("#log").append(el("div", { className: "track" }, title, arrival, el("ol", {}, ...items), route,
-    el("p", { className: "muted", textContent: "This is a demo, so the steps finish in about 5 minutes." }), el("div", {}, cancel)));
+    el("p", { className: "muted", textContent: "This is a demo: the rider is simulated, and the steps finish in about 5 minutes." }), el("div", {}, cancel)));
   scrollDown();
   let first = true;
   await readEvents(await api(`/api/orders/${orderId}/events`), (order) => { update(order); if (first) scrollDown(); first = false; });
