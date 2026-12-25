@@ -58,9 +58,9 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 | Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 4.3 s / 12.0 s |
-| Tokens per conversation, in / out | 16378 / 190 |
+| Average tool calls per conversation | 2.8 |
+| Latency per reply, median / p95 | 4.2 s / 10.7 s |
+| Tokens per conversation, in / out | 16898 / 190 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -70,7 +70,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. The last two runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. The last three runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 
