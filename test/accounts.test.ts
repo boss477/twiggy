@@ -28,7 +28,7 @@ test("sign up, log in, and refuse a wrong password or a repeated email", async (
 });
 
 test("every private route needs a token", async () => {
-  for (const path of ["/api/profile", "/api/cart", "/api/restaurants", "/api/orders/ord_x"]) {
+  for (const path of ["/api/profile", "/api/cart", "/api/restaurants", "/api/chat", "/api/orders/ord_x"]) {
     assert.equal((await api(path)).status, 401, path);
   }
 });

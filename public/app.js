@@ -49,8 +49,8 @@ async function openApp() {
   $("#app").hidden = false;
   const allergies = state.profile.allergens.length ? `, no ${state.profile.allergens.join(", ").replaceAll("_", " ")}` : "";
   $("#open-profile").textContent = `${DIETS[state.profile.diet]}${allergies} · ${state.profile.city}`;
-  if (!$("#log").children.length) showStarters();
   showCart(await json("/api/cart"));
+  if (!$("#log").children.length) await restoreChat();
   await showHome();
 }
 
@@ -208,52 +208,81 @@ async function trackCard(orderId) {
 
 const scrollDown = () => { $("#log").scrollTop = $("#log").scrollHeight; };
 
+/** Adds one exchange to the chat. Live replies and saved ones both go through here, so they look the same. */
+function addTurn(text) {
+  const trace = el("div", { className: "trace" });
+  const say = el("p", { className: "say" });
+  const reply = el("div", { className: "genie waiting" }, trace, say);
+  $("#log").append(el("div", { className: "me" }, el("p", { textContent: text })), reply);
+  const running = new Map();
+  const turn = { say, preview: null, order: null, askAgain: false };
+
+  turn.show = (event) => {
+    if (event.type === "text") say.textContent = (say.textContent + event.text).replaceAll("**", "");
+    if (event.type === "retract") say.textContent = "";
+    if (event.type === "error") say.textContent = event.message;
+    if (event.type === "tool_start") {
+      const row = el("details", {}, el("summary", { textContent: describeTool(event.name, event.args) }));
+      running.set(event.id, { row, args: event.args });
+      trace.append(row);
+    }
+    if (event.type === "tool_end") {
+      const { row, args } = running.get(event.id);
+      const time = event.ms === undefined ? "" : ` (${event.ms} ms)`;
+      row.classList.toggle("refused", !event.ok);
+      row.replaceChildren(el("summary", { textContent: describeTool(event.name, args, event.result) + time }), el("pre", { textContent: JSON.stringify(event.result, null, 2) }));
+      if (event.name === "add_to_cart") turn.preview = null;
+      if (event.name === "preview_order" && event.ok) turn.preview = event.result;
+      if (event.result.error === "SECOND_CONFIRMATION_REQUIRED") turn.askAgain = true;
+      if (event.name === "place_order" && event.ok) Object.assign(turn, { order: event.result, preview: null });
+    }
+  };
+  turn.finish = ({ buttons, track }) => {
+    reply.classList.remove("waiting");
+    if (buttons && turn.preview) reply.append(confirmCard(turn.preview));
+    if (buttons && turn.askAgain) reply.append(el("div", { className: "confirm" }, el("div", { className: "row" },
+      el("button", { className: "primary", textContent: "Yes, I'm sure", onclick: () => send("Yes, I'm sure") }),
+      el("button", { className: "quiet", textContent: "Not yet", onclick: () => send("No, not yet") }))));
+    if (track && turn.order) trackCard(turn.order.order_id).catch(() => {});
+  };
+  return turn;
+}
+
+/** After a page reload, shows the conversation the server remembers. */
+async function restoreChat() {
+  const { turns } = await json("/api/chat");
+  if (!turns.length) return showStarters();
+  const shown = turns.map(({ user, events }) => { const turn = addTurn(user); events.forEach(turn.show); return turn; });
+  const lastOrder = shown.findLast((turn) => turn.order);
+  shown.forEach((turn) => {
+    if (!turn.say.textContent) turn.say.textContent = "Genie couldn't answer this one.";
+    // Offer "Yes" again only if the server would still accept it: newest turn, not expired, and the same cart.
+    const items = (list) => JSON.stringify(list.map((i) => [i.dish_id, i.quantity]));
+    const { preview } = turn;
+    const stillValid = preview ? Date.parse(preview.expires_at) > Date.now() && items(preview.items) === items(state.cart.items) : state.cart.items.length > 0;
+    turn.finish({ buttons: turn === shown.at(-1) && stillValid, track: false });
+  });
+  if (lastOrder) trackCard(lastOrder.order.order_id).catch(() => {});
+  scrollDown();
+}
+
 async function send(text) {
   if (state.busy || !text.trim()) return;
   state.busy = true;
   $("#send").disabled = true;
   disableConfirm();
   $(".starters")?.remove();
-  const trace = el("div", { className: "trace" });
-  const say = el("p", { className: "say" });
-  const reply = el("div", { className: "genie waiting" }, trace, say);
-  $("#log").append(el("div", { className: "me" }, el("p", { textContent: text })), reply);
+  const turn = addTurn(text);
   scrollDown();
-
-  const running = new Map();
-  let preview = null;
-  let order = null;
-  let askAgain = false;
   try {
     await readEvents(await api("/api/chat", "POST", { message: text }), (event) => {
-      if (event.type === "text") say.textContent = (say.textContent + event.text).replaceAll("**", "");
-      if (event.type === "retract") say.textContent = "";
-      if (event.type === "tool_start") {
-        const row = el("details", {}, el("summary", { textContent: describeTool(event.name, event.args) }));
-        running.set(event.id, { row, args: event.args });
-        trace.append(row);
-      }
-      if (event.type === "tool_end") {
-        const { row, args } = running.get(event.id);
-        row.classList.toggle("refused", !event.ok);
-        row.replaceChildren(el("summary", { textContent: `${describeTool(event.name, args, event.result)} (${event.ms} ms)` }), el("pre", { textContent: JSON.stringify(event.result, null, 2) }));
-        if (event.name === "add_to_cart") preview = null;
-        if (event.name === "preview_order" && event.ok) preview = event.result;
-        if (event.result.error === "SECOND_CONFIRMATION_REQUIRED") askAgain = true;
-        if (event.name === "place_order" && event.ok) { order = event.result; preview = null; }
-      }
+      turn.show(event);
       if (event.type === "cart") showCart(event.cart);
-      if (event.type === "error") say.textContent = event.message;
       scrollDown();
     });
-  } catch (e) { say.textContent = e.message; }
-  reply.classList.remove("waiting");
-  if (preview) reply.append(confirmCard(preview));
-  if (askAgain) reply.append(el("div", { className: "confirm" }, el("div", { className: "row" },
-    el("button", { className: "primary", textContent: "Yes, I'm sure", onclick: () => send("Yes, I'm sure") }),
-    el("button", { className: "quiet", textContent: "Not yet", onclick: () => send("No, not yet") }))));
-  if (order) trackCard(order.order_id).catch(() => {});
-  if (spoken) speak(say.textContent);
+  } catch (e) { turn.say.textContent = e.message; }
+  turn.finish({ buttons: true, track: true });
+  if (spoken) speak(turn.say.textContent);
   spoken = false;
   state.busy = false;
   $("#send").disabled = false;

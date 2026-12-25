@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { clearChat, runTurn, type LlmEnv } from "./agent";
+import { chatTurns, clearChat, runTurn, type LlmEnv } from "./agent";
 import * as auth from "./auth";
 import * as commerce from "./commerce";
 import { handleMcp } from "./mcp";
@@ -88,6 +88,7 @@ app.post("/api/chat", async (c) => {
     for await (const event of runTurn(c.env, c.env.DB, c.get("user"), message)) await stream.writeSSE({ data: JSON.stringify(event) });
   });
 });
+app.get("/api/chat", async (c) => c.json({ turns: await chatTurns(c.env.DB, c.get("user")) }));
 app.delete("/api/chat", async (c) => { await clearChat(c.env.DB, c.get("user")); return c.json({ ok: true }); });
 
 /** Live tracking: sends the order each time its status changes, until it is finished. */

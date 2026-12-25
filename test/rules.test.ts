@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { toTurns } from "../src/agent";
 import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, withinHours, type Dish } from "../src/rules";
 
 const dish = (d: Partial<Dish>): Dish => ({
@@ -39,4 +40,23 @@ test("order status moves with time", () => {
   assert.equal(orderStatus(0, null, 90_000), "PREPARING");
   assert.equal(orderStatus(0, null, 999_000), "DELIVERED");
   assert.equal(orderStatus(0, 5, 999_000), "CANCELLED");
+});
+
+test("a saved chat becomes the same events the live page shows", () => {
+  const call = (id: string, name: string) => ({ id, type: "function" as const, function: { name, arguments: '{"dish_id":"D1"}' } });
+  const turns = toTurns([
+    { role: "user", content: "a dosa" },
+    { role: "assistant", content: "", tool_calls: [call("1", "add_to_cart")] },
+    { role: "tool", tool_call_id: "1", content: '{"error":"DISH_BLOCKED"}' },
+    { role: "assistant", content: "Sorry, no." },
+    { role: "user", content: "ok" },
+  ]);
+  assert.deepEqual(turns, [
+    { user: "a dosa", events: [
+      { type: "tool_start", id: "1", name: "add_to_cart", args: { dish_id: "D1" } },
+      { type: "tool_end", id: "1", name: "add_to_cart", ok: false, result: { error: "DISH_BLOCKED" } },
+      { type: "text", text: "Sorry, no." },
+    ] },
+    { user: "ok", events: [] },
+  ]);
 });

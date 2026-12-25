@@ -12,7 +12,7 @@ export type GenieEvent =
   | { type: "text"; text: string }
   | { type: "retract" } // the text so far was wrong, so the page should clear it
   | { type: "tool_start"; id: string; name: string; args: Record<string, unknown> }
-  | { type: "tool_end"; id: string; name: string; ok: boolean; ms: number; result: any }
+  | { type: "tool_end"; id: string; name: string; ok: boolean; ms?: number; result: any } // ms is not saved
   | { type: "cart"; cart: Awaited<ReturnType<typeof viewCart>> }
   | { type: "error"; message: string }
   | { type: "done"; usage: { model: string; llm_calls: number; tool_calls: number; prompt_tokens: number; completion_tokens: number; cost_usd: number } };
@@ -55,15 +55,46 @@ export const saysYes = (message: string) => YES.test(message) && !NO.test(messag
 /** Says it added, will add, or asks to add a dish. Only a problem when the cart didn't change in that turn. */
 const TALKS_ABOUT_ADDING = /\b(i'?ve|i have|i|i'?ll|i will|shall i|should i|want me to|like me to) (just )?add(ed)?\b|\bis (now )?in your cart\b/i;
 
-async function loadHistory(db: D1Database, user: User): Promise<Message[]> {
+async function savedMessages(db: D1Database, user: User): Promise<Message[]> {
   const { results } = await db.prepare("SELECT message FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?")
     .bind(user.id, MAX_HISTORY).all<{ message: string }>();
   const messages = results.reverse().map((r) => JSON.parse(r.message) as Message);
   const start = messages.findIndex((m) => m.role === "user"); // never start in the middle of a tool call
-  const recent = start === -1 ? [] : messages.slice(start);
+  return start === -1 ? [] : messages.slice(start);
+}
+
+async function loadHistory(db: D1Database, user: User): Promise<Message[]> {
+  const recent = await savedMessages(db, user);
   // Keep the last few tool results whole and shorten older ones, which saves tokens on every later call.
   return recent.map((m, i) => (m.role === "tool" && i < recent.length - 10 ? { ...m, content: m.content.slice(0, 300) } : m));
 }
+
+export type SavedTurn = { user: string; events: GenieEvent[] };
+
+/** Turns saved messages back into the events the page already knows how to show. */
+export function toTurns(messages: Message[]): SavedTurn[] {
+  const turns: SavedTurn[] = [];
+  const names = new Map<string, string>();
+  for (const m of messages) {
+    if (m.role === "user") { turns.push({ user: m.content, events: [] }); continue; }
+    const events = turns.at(-1)?.events;
+    if (!events) continue;
+    if (m.role === "assistant") {
+      if (m.content) events.push({ type: "text", text: m.content });
+      for (const call of m.tool_calls ?? []) {
+        names.set(call.id, call.function.name);
+        events.push({ type: "tool_start", id: call.id, name: call.function.name, args: JSON.parse(call.function.arguments || "{}") });
+      }
+    }
+    if (m.role === "tool") {
+      const result = JSON.parse(m.content);
+      events.push({ type: "tool_end", id: m.tool_call_id, name: names.get(m.tool_call_id) ?? "", ok: !result.error, result });
+    }
+  }
+  return turns;
+}
+
+export const chatTurns = async (db: D1Database, user: User) => toTurns(await savedMessages(db, user));
 
 export async function clearChat(db: D1Database, user: User): Promise<void> {
   await db.prepare("DELETE FROM chat_messages WHERE user_id = ?").bind(user.id).run();
