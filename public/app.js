@@ -260,7 +260,7 @@ function addTurn(text) {
   $("#log").append(el("div", { className: "me" }, el("p", { textContent: text })), reply);
   const running = new Map();
   let raw = "";
-  const turn = { reply, say, preview: null, order: null, askAgain: false };
+  const turn = { reply, say, preview: null, order: null, askAgain: false, changed: false, dishes: [] };
 
   turn.show = (event) => {
     if (event.type === "text") say.textContent = withoutIds((raw += event.text).replaceAll("**", ""));
@@ -276,7 +276,8 @@ function addTurn(text) {
       const time = event.ms === undefined ? "" : ` (${event.ms} ms)`;
       row.classList.toggle("refused", !event.ok);
       row.replaceChildren(el("summary", { textContent: describeTool(event.name, args, event.result) + time }), el("pre", { textContent: JSON.stringify(event.result, null, 2) }));
-      if (event.name === "add_to_cart") turn.preview = null;
+      if (event.name === "add_to_cart") { turn.preview = null; turn.changed ||= event.ok; }
+      if (event.name === "search_restaurants" && event.ok) turn.dishes.push(...event.result.restaurants.flatMap((r) => r.matching_dishes.map((d) => ({ ...d, from: r.name }))));
       if (event.name === "preview_order" && event.ok) turn.preview = event.result;
       if (event.result.error === "SECOND_CONFIRMATION_REQUIRED") turn.askAgain = true;
       if (event.name === "place_order" && event.ok) Object.assign(turn, { order: event.result, preview: null });
@@ -286,12 +287,26 @@ function addTurn(text) {
     reply.classList.remove("waiting");
     reply.ariaBusy = "false"; // screen readers wait for this, so they read the whole reply once
     if (buttons && turn.preview) reply.append(confirmCard(turn.preview));
+    if (buttons && !turn.changed && !turn.preview) reply.append(picks(turn));
     if (buttons && turn.askAgain) reply.append(el("div", { className: "confirm" }, el("div", { className: "row" },
       el("button", { className: "primary", textContent: "Yes, I'm sure", onclick: () => send("Yes, I'm sure") }),
       el("button", { className: "quiet", textContent: "Not yet", onclick: () => send("No, not yet") }))));
     if (track && turn.order) trackCard(turn.order.order_id).catch(() => {});
   };
   return turn;
+}
+
+/** When Genie recommends dishes and leaves the cart alone, each dish it named gets a button. */
+function picks({ dishes, say }) {
+  const text = say.textContent.toLowerCase();
+  const named = new Map();
+  for (const d of dishes) {
+    const name = d.name.replace(/ \(.*\)$/, "");
+    if (text.includes(name.toLowerCase()) && text.includes(d.from.toLowerCase()) && text.includes(`₹${d.price}`) && !named.has(name)) named.set(name, d);
+  }
+  const inOrder = [...named].sort(([a], [b]) => text.indexOf(a.toLowerCase()) - text.indexOf(b.toLowerCase())); // so "the first one" means the first button
+  return el("div", { className: "picks" }, ...inOrder.slice(0, 4).map(([name, d]) =>
+    el("button", { onclick: () => send(`${d.name} from ${d.from}`) }, el("strong", { textContent: name }), el("span", { className: "muted", textContent: `₹${d.price} · ${d.eta_minutes} min · ${d.from}` }))));
 }
 
 /** After a page reload, shows the conversation the server remembers. */
@@ -305,7 +320,7 @@ async function restoreChat() {
     // Offer "Yes" again only if the server would still accept it: newest turn, not expired, and the same cart.
     const items = (list) => JSON.stringify(list.map((i) => [i.dish_id, i.quantity, i.person]));
     const { preview } = turn;
-    const stillValid = preview ? Date.parse(preview.expires_at) > Date.now() && items(preview.items) === items(state.cart.items) : state.cart.items.length > 0;
+    const stillValid = preview ? Date.parse(preview.expires_at) > Date.now() && items(preview.items) === items(state.cart.items) : !turn.askAgain || state.cart.items.length > 0;
     turn.finish({ buttons: turn === shown.at(-1) && stillValid, track: false });
   });
   if (lastOrder) trackCard(lastOrder.order.order_id).catch(() => {});
@@ -316,9 +331,9 @@ async function send(text) {
   if (state.busy || !text.trim()) return;
   state.busy = true;
   $("#send").disabled = true;
-  const usedButton = document.activeElement.closest(".confirm, .starters");
+  const usedButton = document.activeElement.closest(".confirm, .starters, .picks");
   disableConfirm();
-  $(".starters")?.remove();
+  document.querySelectorAll(".starters, .picks").forEach((box) => box.remove());
   const turn = addTurn(text);
   if (usedButton) turn.reply.focus({ preventScroll: true }); // that button is gone now
   scrollDown();

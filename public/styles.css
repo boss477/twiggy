@@ -77,7 +77,10 @@ nav { display: flex; }
 .starters h2 { font-size: 26px; line-height: 1.1; letter-spacing: -.02em; }
 .starters div { display: flex; flex-wrap: wrap; gap: 8px; }
 .starters button { background: var(--paper); border: 1px solid var(--line); text-align: left; }
-.starters button:hover { border-color: var(--leaf); }
+.starters button:hover, .picks button:hover { border-color: var(--leaf); }
+.picks { display: grid; gap: 8px; }
+.picks:empty { display: none; }
+.picks button { display: grid; text-align: left; background: var(--paper); border: 1px solid var(--line); }
 #composer { display: flex; gap: 8px; padding: 12px 16px 16px; }
 #mic[aria-pressed="true"] { background: var(--chilli); color: #fff; }
 

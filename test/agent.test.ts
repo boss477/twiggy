@@ -71,6 +71,18 @@ test("quotes a wrong total: it is sent back once with the right one", async () =
   assert.equal(said, `Your total is ₹${dish.price}. Say yes to order.`);
 });
 
+test("says it found dishes without searching: it has to search first", async () => {
+  const { said } = await genie("breakfast", { text: "I found idli, dosa and poha for breakfast. Would you like one of these?" }, { calls: [["search_restaurants", { query: "breakfast" }]] }, { text: "Idli Sambar for ₹409 or Medu Vada for ₹341. Which one would you like?" });
+  assert.ok(!said.includes("poha"));
+});
+
+test("recommends several dishes and offers to add one: nothing is added", async () => {
+  const text = "Idli Sambar for ₹409 or Masala Dosa for ₹272. Tell me which one and I'll add it.";
+  const { said } = await genie("south indian", { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, { text });
+  assert.equal(said, text);
+  assert.equal((await viewCart(db, user)).items.length, 0);
+});
+
 test("invents a tool: it gets an error and can carry on", async () => {
   const { said, tools } = await genie("any coupons?", { calls: [["apply_coupon", { code: "FREE" }]] }, { text: "There are no coupons." });
   assert.equal(tools[0].ok, false);

@@ -51,9 +51,11 @@ Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. City: ${u
 Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.${tasteNote(taste)}${weatherNote(weather)}
 Cart when this message arrived: ${cart.items.length ? `${cart.items.map((i) => `${i.quantity} x ${i.name}${i.person ? ` (for ${i.person})` : ""}`).join(", ")} from ${cart.restaurant?.name}, total ₹${cart.total}` : "empty"}. The user can also change it on the page, so this line is right and older messages may be out of date.${groupNote(cart)}
 
-ASK OR ACT
-- Act without asking if the request names at least one of: a dish, cuisine, meal type, diet, spice level, price or time. "veg thali", "south indian breakfast", "vegan-ish and mild" and "jain dinner" are all enough. A diet or allergy alone is enough too. Pick ONE best match yourself, put it in the cart and preview it. Don't make the user choose from a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
+ASK, ADD OR RECOMMEND
+- Another city: only if their newest message says they are in, or want food in, a city other than ${user.city} (or at a place you know is in another city), don't search. Tell them the app is set to ${user.city}, and that they can change the city by tapping their profile at the top of the page. Mention this once. If they just talk about another city, or go on to ask for food, carry on as normal with ${user.city}.
 - Ask exactly one short question, and call no tools, if there is nothing to search for ("I'm hungry", "surprise me"), or if the message refers to something that doesn't exist ("add one more" with an empty cart and no earlier choice). Praise words such as nice, good or tasty say nothing about the food, so ask then too.
+- Add if the message has at least one of these: an order ("get me", "order", "I want", "mangwa do"), a dish name, a price limit, a diet or allergy, a time limit, a number of people or portions. "get me a healthy lunch", "veg thali", "something sweet under 200", "vegan-ish and mild" and "jain dinner" are all enough. Pick ONE best match yourself, put it in the cart and preview it in the same turn. Don't offer a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
+- Recommend if it has none of those: they name only a meal or a cuisine ("breakfast", "south indian"), or ask for ideas ("what's good for dinner?", "suggest something spicy"). Search, then name two or three different dishes with restaurant and price, and ask which one they would like. Change nothing in the cart. When they pick one, add and preview it.
 - "My usual" means the past orders above.
 
 HOW TO ORDER
@@ -82,12 +84,17 @@ export const saysYes = (message: string) => (YES.test(message) || HINDI_YES.test
 const ASKS_WHAT_IS_IN_IT = /\b(does|do|is|are|any|what|which|has|have|kya)\b.*\b(allerg\w*|ingredients?|contains?|gluten|wheat|dairy|milk|nuts?|peanuts?|soya?|eggs?|shellfish)\b|एलर्ज|दूध|डेयरी|गेहूं|ग्लूटेन|मूंगफली|नट्स|अंडा|सोया/i;
 const PROMISES_TO_LOOK = /\b(let me|i'?ll|i will|i need to) (just |first |quickly )?(search|check|look|find)\b/i;
 
+const SAYS_FOUND = /\b(i found|i('ve| have) found|here are|would you like me to (search|show))\b/i;
+
 /**
- * For a reply that used no tool: is it a guess about what is in a dish, or a promise to look that nothing followed?
+ * For a reply that used no tool: is it a guess about what is in a dish, dishes it never searched for, or a promise to look that nothing followed?
  * A guess about allergens can hurt someone, so it must come from the menu data.
  */
 export const mustLookFirst = (message: string, reply: string) =>
-  (message.includes("?") && ASKS_WHAT_IS_IN_IT.test(message)) || (PROMISES_TO_LOOK.test(reply.replaceAll("’", "'")) && !reply.includes("?"));
+  (message.includes("?") && ASKS_WHAT_IS_IN_IT.test(message)) || SAYS_FOUND.test(reply.replaceAll("’", "'")) || (PROMISES_TO_LOOK.test(reply.replaceAll("’", "'")) && !reply.includes("?"));
+
+/** Dish names without the size, such as "Pav Bhaji" for "Pav Bhaji (Large)". */
+const plainName = (name: string) => name.replace(/ \(.*\)$/, "").toLowerCase();
 
 /** Says it added, will add, or asks to add a dish. Only a problem when the cart didn't change in that turn. */
 const TALKS_ABOUT_ADDING = /\b(i'?ve|i have|i|i'?ll|i will|shall i|should i|want me to|like me to) (just )?add(ed)?\b|\bis (now )?in your cart\b/i;
@@ -168,7 +175,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   const usage = { model: "", llm_calls: 0, tool_calls: 0, prompt_tokens: 0, completion_tokens: 0, cost_usd: 0 };
   let cartNeedsPreview = false;
   let cartChanged = false;
-  let foundDishes = false;
+  const found = new Set<string>(); // names of the dishes that searches returned
   let corrected = false;
   let sawOrder = false; // a tool confirmed an order in this turn, so the reply may talk about it
   const done = new Set<string>(); // calls already made since the cart last changed
@@ -200,7 +207,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       cartNeedsPreview = result.items.length > 0 && result.group?.you_are_host !== false;
     }
     if (name === "preview_order") cartNeedsPreview = false;
-    if (name === "search_restaurants" && result.total_found > 0) foundDishes = true;
+    if (name === "search_restaurants" && result.restaurants) for (const r of result.restaurants) for (const d of r.matching_dishes) found.add(plainName(d.name));
     if (result.error === "SECOND_CONFIRMATION_REQUIRED") awaitingUser.add(String(args.confirmation_id));
     return { ok: !response.isError, result };
   };
@@ -220,7 +227,9 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
 
       if (!toolCalls.length) {
         // Models sometimes say they added a dish, or ask to, without calling the tool. Send them back once to do it.
-        if (!corrected && !cartChanged && foundDishes && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"))) {
+        // A reply that names several dishes is a recommendation, and "I'll add the one you pick" is fine there.
+        const recommends = [...found].filter((name) => content.toLowerCase().includes(name)).length > 1;
+        if (!corrected && !cartChanged && found.size && !recommends && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"))) {
           corrected = true;
           yield { type: "retract" };
           correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] The cart has not changed. If the dish is what the user asked for, call add_to_cart and preview_order now, then reply. Only if their exact request can't be met and you are offering a substitute, repeat your answer without adding anything." });

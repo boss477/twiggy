@@ -64,9 +64,15 @@ Everyone keeps their own cart rows, tied to their own profile. A group only join
 
 The link holds a random code, and anyone who has it can join until the order is placed. The page asks for the shared cart every 4 seconds. That is simpler than a live connection, but changes show up to 4 seconds late.
 
-## How Genie decides to ask or act
+## How Genie decides to ask, recommend or add
 
-It acts if the request names anything searchable: a dish, cuisine, meal, diet, spice, price or time. It asks one question if there is nothing to search for, or if "it" refers to nothing. Acting is cheap because nothing is bought without a yes, so a wrong guess costs one message, while a needless question slows down every order. This decision is in the prompt and is measured by the evals. Two checks in code back it up. If the model edits the cart but forgets the preview, the code creates it. If it talks about adding a dish but the cart didn't change, it is sent back once to do it.
+| The message | Example | What Genie does |
+|---|---|---|
+| Nothing to search for | "something nice", "make it two" with an empty cart | Asks one question |
+| Only a meal or cuisine, or asks for ideas | "breakfast", "what's good for dinner?" | Recommends two or three dishes with buttons, and leaves the cart alone |
+| An order, a dish, or any limit | "chicken biryani for two", "a dessert under 150" | Adds the best match, shows the bill and waits for a yes |
+
+At first Genie added a dish for every searchable message. Trying it out showed that "breakfast" is a question, not an order. For a clear order we still add straight away: nothing is bought without a yes, so a wrong guess costs one message, while a needless question slows down every order. If the user says they are in another city, Genie says which city is set and doesn't search the wrong one. This decision is in the prompt and is measured by the evals. Two checks in code back it up. If the model edits the cart but forgets the preview, the code creates it. If it talks about adding a dish but the cart didn't change, it is sent back once to do it.
 
 ## Harness engineering
 

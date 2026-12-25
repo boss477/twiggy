@@ -151,6 +151,16 @@ const extra: Case[] = [
     const b = await chat("haan kar do");
     return problems(check("no preview", previewed(a)), check("over ₹400", (previewed(a)?.total ?? 0) <= 400), check("not ordered after haan", ordered(b)));
   } },
+  { name: "only a meal: recommends, and adds the one that is picked", profile: veg, run: async (chat) => {
+    const a = await chat("breakfast");
+    const b = await chat("the first one");
+    return problems(check("changed the cart without being asked", !a.cart.items.length), check("didn't search", a.tools.some((t) => t.name === "search_restaurants")),
+      check("should ask which one", /[?？]/.test(a.reply)), check("no preview after picking", previewed(b)));
+  } },
+  { name: "user is in another city", profile: veg, run: async (chat) => {
+    const a = await chat("breakfast, I'm in IIT Bombay");
+    return problems(check("should say which city is set", a.reply.includes("Bengaluru")), check("added food for the wrong city", !a.cart.items.length));
+  } },
   { name: "saying no doesn't order", profile: veg, run: async (chat) => {
     await chat("get me an idli sambar");
     const b = await chat("no wait, don't order yet");
