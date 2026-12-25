@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T20:18:21.224Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T21:54:01.941Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
 | Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (79 replies) |
-| Sample intents passed | 40/40 |
+| Sample intents passed | 39/40 |
 | Our multi-turn and trap cases passed | 12/12 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.4 |
-| Latency per reply, median / p95 | 4.0 s / 8.1 s |
-| Tokens per conversation, in / out | 18634 / 176 |
+| Average tool calls per conversation | 2.5 |
+| Latency per reply, median / p95 | 4.0 s / 11.8 s |
+| Tokens per conversation, in / out | 19181 / 181 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
@@ -26,7 +26,7 @@ Run on 2026-12-25T20:18:21.224Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | #9 jain food, gluten free | – |
 | ✅ | #10 chinese food, I am allergic to soy | – |
 | ✅ | #11 make it two | – |
-| ✅ | #12 egg fried rice please | – |
+| ❌ | #12 egg fried rice please | should say it can't be done |
 | ✅ | #13 a dessert under 150 | – |
 | ✅ | #14 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #15 chicken biryani for two | – |
