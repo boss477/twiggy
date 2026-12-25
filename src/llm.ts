@@ -9,6 +9,7 @@ export type Message =
   | { role: "system" | "user"; content: string }
   | { role: "assistant"; content: string; tool_calls?: ToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
+type Reply = { content: string; toolCalls: ToolCall[]; usage: Usage; model: string; cost: number };
 export type Usage = { prompt_tokens: number; completion_tokens: number };
 
 type Stream = ReadableStream<Uint8Array>;
@@ -23,44 +24,54 @@ function providers(env: LlmEnv): Provider[] {
     open: async (input) => (await env.AI.run(env.BACKUP_MODEL as any, { ...input, ...NO_THINKING } as any)) as unknown as Stream,
   };
   if (!env.LLM_API_KEY) return [backup];
-  const main: Provider = {
-    model: env.LLM_MODEL, priceIn: Number(env.LLM_PRICE_IN), priceOut: Number(env.LLM_PRICE_OUT),
+  const main = env.LLM_MODEL.split(",").map((model): Provider => ({
+    model, priceIn: Number(env.LLM_PRICE_IN), priceOut: Number(env.LLM_PRICE_OUT),
     open: async (input) => {
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), START_TIMEOUT_MS);
       const response = await fetch(`${env.LLM_BASE_URL}/chat/completions`, {
         method: "POST", signal: abort.signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.LLM_API_KEY}` },
-        body: JSON.stringify({ model: env.LLM_MODEL, ...input, ...(env.LLM_BASE_URL.includes("nvidia") && NO_THINKING) }),
+        body: JSON.stringify({ model, ...input, ...(env.LLM_BASE_URL.includes("nvidia") && NO_THINKING) }),
       }).finally(() => clearTimeout(timer)); // only limits the wait for a first answer, not the whole reply
-      if (!response.ok || !response.body) throw new Error(`${env.LLM_MODEL} returned ${response.status}: ${(await response.text()).slice(0, 300)}`);
+      if (!response.ok || !response.body) throw new Error(`${model} returned ${response.status}: ${(await response.text()).slice(0, 300)}`);
       return response.body;
     },
-  };
-  return [main, backup];
+  }));
+  return [...main, backup];
 }
 
 // Long hidden reasoning made replies take 10 to 40 seconds and didn't improve them.
 const NO_THINKING = { chat_template_kwargs: { enable_thinking: false } };
 
-async function openStream(env: LlmEnv, messages: Message[], tools: object[]): Promise<{ stream: Stream; provider: Provider }> {
+/**
+ * Yields text as it arrives, then returns the complete message.
+ * If a provider fails before any text was shown, at the start or halfway, the next one gets the same request.
+ */
+export async function* callModel(env: LlmEnv, messages: Message[], tools: object[]): AsyncGenerator<string, Reply> {
   const input = { messages, tools, stream: true, stream_options: { include_usage: true }, temperature: 0.2, max_completion_tokens: 2000 };
   let lastError: unknown;
   for (const provider of providers(env)) {
+    let shown = false;
     try {
-      return { stream: await provider.open(input), provider };
+      const reply = readReply(await provider.open(input), provider);
+      let next = await reply.next();
+      for (; !next.done; next = await reply.next()) {
+        shown = true;
+        yield next.value;
+      }
+      return next.value;
     } catch (error) {
       console.error(`${provider.model} failed:`, String(error));
+      if (shown) throw error; // starting again would show the user two half answers
       lastError = error;
     }
   }
   throw lastError;
 }
 
-/** Yields text as it arrives, then returns the complete message. Tool calls arrive in pieces and are joined by index. */
-export async function* callModel(env: LlmEnv, messages: Message[], tools: object[]):
-  AsyncGenerator<string, { content: string; toolCalls: ToolCall[]; usage: Usage; model: string; cost: number }> {
-  const { stream, provider } = await openStream(env, messages, tools);
+/** Reads one streamed reply. Tool calls arrive in pieces and are joined by index. */
+async function* readReply(stream: Stream, provider: Provider): AsyncGenerator<string, Reply> {
   let content = "";
   let usage: Usage = { prompt_tokens: 0, completion_tokens: 0 };
   const toolCalls: ToolCall[] = [];
@@ -73,6 +84,7 @@ export async function* callModel(env: LlmEnv, messages: Message[], tools: object
     for (const line of lines) {
       if (!line.startsWith("data:") || line.includes("[DONE]")) continue;
       const chunk = JSON.parse(line.slice(5));
+      if (chunk.error) throw new Error(JSON.stringify(chunk.error).slice(0, 300));
       if (chunk.usage) usage = chunk.usage; // the final chunk holds the totals
       const delta = chunk.choices?.[0]?.delta;
       if (delta?.content) {

@@ -22,7 +22,8 @@ simple = { limit = 30, period = 60 }
 [vars]
 # Main model: any OpenAI-compatible API. Needs the LLM_API_KEY secret. Without it, only the backup is used.
 LLM_BASE_URL = "https://integrate.api.nvidia.com/v1"
-LLM_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+# One or more models, separated by commas and tried in order
+LLM_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b,nvidia/nemotron-3.5-lightning-30b-a3b"
 # Dollars per million tokens, for the eval report. NVIDIA's hosted trial API has no per-token price.
 LLM_PRICE_IN = "0"
 LLM_PRICE_OUT = "0"

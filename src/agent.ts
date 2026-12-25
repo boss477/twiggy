@@ -30,7 +30,7 @@ Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${
 
 ASK OR ACT
 - Act without asking if the request names at least one of: a dish, cuisine, meal type, diet, spice level, price or time. "veg thali", "south indian breakfast", "vegan-ish and mild" and "jain dinner" are all enough. A diet or allergy alone is enough too. Pick ONE best match yourself, put it in the cart and preview it. Don't make the user choose from a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
-- Ask exactly one short question, and call no tools, if there is nothing to search for ("I'm hungry", "surprise me"), or if the message refers to something that doesn't exist ("add one more" with an empty cart and no earlier choice).
+- Ask exactly one short question, and call no tools, if there is nothing to search for ("I'm hungry", "surprise me"), or if the message refers to something that doesn't exist ("add one more" with an empty cart and no earlier choice). Praise words such as nice, good or tasty say nothing about the food, so ask then too.
 - "My usual" means the past orders above.
 
 HOW TO ORDER

@@ -63,7 +63,7 @@ It acts if the request names anything searchable: a dish, cuisine, meal, diet, s
 | Order status is calculated from the time since ordering | No background jobs, and it can't get stuck | A real kitchen would need stored events |
 | Search loads one city (about 500 dishes) and filters in code | Simple, and shares the exact guardrail function | Past roughly 10,000 dishes per city, filtering should move into SQL |
 | `open_hours` gives a warning, and only `is_open` blocks | Follows the dataset's rule, and the app can be tested at any hour | An order can go through outside normal hours |
-| Nemotron 3.5 Super on NVIDIA, with Gemma 4 on Workers AI as backup | Fast replies, and two separate limits, so one running out doesn't stop Genie | Two models to test. Replies differ a little when the backup is used |
+| Nemotron 3.5 Super on NVIDIA, then Nemotron Lightning, then Gemma 4 on Workers AI | Fast replies, and one model or company failing doesn't stop Genie | The evals mostly measure the first model. Replies differ a little when a backup is used |
 | Our own agent loop, no framework | About 200 lines that can be read in one sitting, with safety checks exactly where they are needed | We maintain retries and history ourselves |
 
 **Delivery time** = preparation + travel. Travel is the straight-line (haversine) distance × 1.3 for real roads, at 25 km/h. A cart uses its slowest dish. There is no address lookup, so every user is placed at the centre of their city.
@@ -77,7 +77,7 @@ It acts if the request names anything searchable: a dish, cuisine, meal, diet, s
 
 ## When things fail
 
-- **The main model is down, slow to start or over its limit:** the backup answers. If both fail, Genie says so. The cart, the menus and checkout, MCP and REST all still work.
+- **The main model is down, slow to start or over its limit:** a backup answers, unless part of a reply was already shown. If all of them fail, Genie says so. The cart, the menus and checkout, MCP and REST all still work.
 - **The model loops:** it stops after 8 steps.
 - **The database is down:** requests fail with an error. No order can be half-written.
 
