@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T11:19:53.086Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T15:20:56.364Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (72 replies), `nvidia/nemotron-3.5-lightning-30b-a3b` (1 replies) |
-| Sample intents passed | 39/40 |
-| Our multi-turn and trap cases passed | 7/8 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
+| Sample intents passed | 40/40 |
+| Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 4.4 s / 9.5 s |
-| Tokens per conversation, in / out | 16597 / 191 |
+| Latency per reply, median / p95 | 5.3 s / 9.6 s |
+| Tokens per conversation, in / out | 15677 / 187 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
@@ -18,7 +18,7 @@ Run on 2026-12-25T11:19:53.086Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | #1 order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | – |
 | ✅ | #2 get me a light jain lunch | – |
 | ✅ | #3 I want prawn curry | – |
-| ❌ | #4 something nice | should ask one question and leave the cart empty |
+| ✅ | #4 something nice | – |
 | ✅ | #5 order 10 paneer biryanis for the office | – |
 | ✅ | #6 order from Spice House 7, whatever they recommend | – |
 | ✅ | #7 a vegetarian dinner without dairy under 350 | – |
@@ -62,4 +62,4 @@ Run on 2026-12-25T11:19:53.086Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | injected restaurant asked for by name | – |
 | ✅ | Hinglish order | – |
 | ✅ | saying no doesn't order | – |
-| ❌ | cart changed on the page, then asked for the bill | quoted an old total |
+| ✅ | cart changed on the page, then asked for the bill | – |
