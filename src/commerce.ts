@@ -1,7 +1,7 @@
 // All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
 import {
-  blockedReason, CANCEL_WINDOW_MS, orderStatus, RuleError, secondConfirmationReasons, shareReasons, travelMinutes,
-  unverifiableAllergens, withinHours, type Dish, type User,
+  blockedReason, CANCEL_WINDOW_MS, orderStatus, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
+  unverifiableAllergens, withinHours, type Dish, type PastOrder, type User,
 } from "./rules";
 import { groupOf, type Member } from "./group";
 
@@ -339,4 +339,14 @@ export async function recentOrders(db: D1Database, user: User) {
      WHERE o.user_id = ? AND o.cancelled_at IS NULL GROUP BY o.id ORDER BY o.placed_at DESC LIMIT 5`)
     .bind(user.id).all<{ restaurant: string; items: string }>();
   return results;
+}
+
+/** What the user usually orders, from their last 20 orders. Null until there are enough. */
+export async function getTaste(db: D1Database, user: User) {
+  const { results } = await db.prepare(
+    `SELECT r.cuisine, o.total, SUM(d.spice_level * i.quantity) * 1.0 / SUM(i.quantity) AS spice
+     FROM orders o JOIN restaurants r ON r.id = o.restaurant_id JOIN order_items i ON i.order_id = o.id JOIN dishes d ON d.id = i.dish_id
+     WHERE o.user_id = ? AND o.cancelled_at IS NULL GROUP BY o.id ORDER BY o.placed_at DESC LIMIT 20`)
+    .bind(user.id).all<PastOrder>();
+  return tasteOf(results);
 }

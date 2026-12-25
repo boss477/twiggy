@@ -90,6 +90,8 @@ These checks make Genie more reliable. They are not the safety layer: allergens,
 
 **How they work together:** a failure seen in an eval or in use is reproduced and then fixed in the server if it is a rule, in the harness if the model is forgetful, and in the prompt only if it is a judgement call. The README lists [what the evals changed](README.md#eval-results).
 
+**Taste:** after three orders, `tasteOf` in `rules.ts` counts the user's favourite cuisine (more than half of their orders) and takes the middle value of their spend and spice. We chose counting over a trained model because there is no data to train on, and a count can be explained and tested. It only changes what Genie suggests first. It can't unlock a dish, and every order still needs a preview and a yes. One limit: a group order counts as the host's own.
+
 ## Decisions and trade-offs
 
 | Decision | Gain | Cost |

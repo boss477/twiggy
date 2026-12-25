@@ -64,6 +64,22 @@ export function shareReasons(shares: { name: string; share: number; budget: numb
   return shares.filter((s) => s.budget !== null && s.share > s.budget).map((s) => `${s.name}'s share of ₹${s.share} is above the budget they set`);
 }
 
+// ---------- Taste ----------
+
+export type PastOrder = { cuisine: string; total: number; spice: number };
+export type Taste = { orders: number; cuisine: string | null; spend: number; spice: number };
+
+/** Plain counting over past orders. It only suggests what to try first, so it can never unlock a dish or skip a check. */
+export function tasteOf(orders: PastOrder[]): Taste | null {
+  if (orders.length < 3) return null; // one or two orders are not a habit
+  const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]; // one big party order doesn't move it
+  const [cuisine, same] = [...Map.groupBy(orders, (o) => o.cuisine)].sort((a, b) => b[1].length - a[1].length)[0];
+  return {
+    orders: orders.length, cuisine: same.length * 2 > orders.length ? cuisine : null, // a favourite is more than half
+    spend: middle(orders.map((o) => o.total)), spice: middle(orders.map((o) => Math.round(o.spice))),
+  };
+}
+
 // ---------- Distance, ETA and opening hours ----------
 
 export const CITIES: Record<string, { lat: number; lng: number }> = {

@@ -2,10 +2,10 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker";
-import { recentOrders, viewCart } from "./commerce";
+import { getTaste, recentOrders, viewCart } from "./commerce";
 import { callModel, type LlmEnv, type Message } from "./llm";
 import { createMcpServer } from "./mcp";
-import type { User } from "./rules";
+import type { Taste, User } from "./rules";
 
 export type { LlmEnv };
 export type GenieEvent =
@@ -28,13 +28,21 @@ function groupNote({ group }: Cart): string {
     (group.you_are_host ? "The user is the host and orders for everyone." : "Only the host can order. After adding a dish, don't preview it or ask for a yes: say the host will place the order.");
 }
 
-function systemPrompt(user: User, usual: { restaurant: string; items: string }[], cart: Cart): string {
+function tasteNote(taste: Taste | null): string {
+  if (!taste) return "";
+  return `\nTaste, counted from their last ${taste.orders} orders: ${taste.cuisine ? `mostly ${taste.cuisine}` : "no favourite cuisine"}, about ₹${taste.spend} an order, spice about ${taste.spice} of 5. ` +
+    "It changes what you pick, never whether you ask: \"I'm hungry\" still gets one question and no tools, with their favourite as the example (\"South Indian, as usual?\"). " +
+    "If the request can be acted on but names no dish or cuisine, search their favourite cuisine first, then without it if nothing fits. Among the results, prefer one near their usual price and spice, but don't use those two as search limits. " +
+    "Say that it is their usual kind of food only if it is from their favourite cuisine. If they name another cuisine or dish, ignore their taste and don't mention it.";
+}
+
+function systemPrompt(user: User, usual: { restaurant: string; items: string }[], taste: Taste | null, cart: Cart): string {
   const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
   return `You are Genie, the ordering assistant inside Twiggy, a food delivery app in India. It is ${time}.
 
 THE USER (already saved, never ask for it again)
 Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. City: ${user.city}. Budget: ${user.budget ? `₹${user.budget}` : "not set"}.
-Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.
+Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.${tasteNote(taste)}
 Cart when this message arrived: ${cart.items.length ? `${cart.items.map((i) => `${i.quantity} x ${i.name}${i.person ? ` (for ${i.person})` : ""}`).join(", ")} from ${cart.restaurant?.name}, total ₹${cart.total}` : "empty"}. The user can also change it on the page, so this line is right and older messages may be out of date.${groupNote(cart)}
 
 ASK OR ACT
@@ -130,7 +138,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema },
   }));
 
-  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await viewCart(db, user)) };
+  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await getTaste(db, user), await viewCart(db, user)) };
   const history = await loadHistory(db, user);
   const turn: Message[] = [{ role: "user", content: text }];
   const correction: Message[] = []; // sent to the model once, never saved

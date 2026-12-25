@@ -54,3 +54,21 @@ test("a new allergy blocks a dish that is already in the cart", async () => {
   await api("/api/profile", { token, method: "PUT", body: { ...profile, allergens: risky.allergens } });
   assert.equal((await api("/api/orders/preview", { token, method: "POST", body: {} })).data.error, "DISH_BLOCKED");
 });
+
+test("the profile learns a taste from the user's own orders, not cancelled ones", async () => {
+  const [regular, stranger] = [await newUser(), await newUser()];
+  const order = async () => {
+    await api("/api/cart", { token: regular, method: "POST", body: { dish_id: dish.id } });
+    const { data } = await api("/api/orders/preview", { token: regular, method: "POST", body: {} });
+    return (await api("/api/orders", { token: regular, method: "POST", body: { confirmation_id: data.confirmation_id } })).data.order_id;
+  };
+  const taste = async (token: string) => (await api("/api/profile", { token })).data.taste;
+  await order();
+  await order();
+  await api(`/api/orders/${await order()}/cancel`, { token: regular, method: "POST" });
+  assert.equal(await taste(regular), null);
+  await order();
+  const cuisine = load("restaurants").find((r) => r.id === dish.restaurant_id).cuisine;
+  assert.deepEqual(await taste(regular), { orders: 3, cuisine, spend: dish.price, spice: dish.spice_level });
+  assert.equal(await taste(stranger), null);
+});

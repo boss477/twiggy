@@ -88,14 +88,18 @@ $("#demo").addEventListener("click", async () => {
 $("#logout").addEventListener("click", () => { $("#log").replaceChildren(); logout(); });
 document.addEventListener("logged-out", logout);
 
-$("#open-profile").addEventListener("click", () => {
+$("#open-profile").addEventListener("click", async () => {
+  state.profile = await json("/api/profile").catch(() => state.profile); // a new order may have changed the taste
   const fields = $("#fields").content.cloneNode(true);
   fields.querySelector("[name=city]").value = state.profile.city;
   fields.querySelector("[name=diet]").value = state.profile.diet;
   fields.querySelector("[name=address]").value = state.profile.address;
   fields.querySelector("[name=budget]").value = state.profile.budget ?? "";
   fields.querySelectorAll("[name=allergens]").forEach((box) => { box.checked = state.profile.allergens.includes(box.value); });
-  $("#profile-fields").replaceChildren(fields);
+  const { taste } = state.profile;
+  const heat = taste && ["no spice", "mild", "mild", "medium spice", "hot", "very hot"][taste.spice];
+  const about = taste && el("p", { className: "muted", textContent: `From your last ${taste.orders} orders: ${taste.cuisine ? `mostly ${taste.cuisine}, ` : ""}about ₹${taste.spend} an order, ${heat}. Genie uses this to choose what to suggest first.` });
+  $("#profile-fields").replaceChildren(...(about ? [about] : []), fields);
   $("#profile").showModal();
 });
 $("#profile form").addEventListener("submit", async (event) => {

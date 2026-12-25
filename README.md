@@ -69,7 +69,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - The 40 sample intents contain only 13 different requests, so we added 8 multi-turn and trap cases.
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
-- One run on 25 December scored 37/48, with no violations: 21 replies on the live site came back empty. We couldn't reproduce it in 440 more requests, and the next full run scored 48/48. The eval now records the exact error, and the page says when a reply was cut off.
+- **Known problem:** two runs on 25 December scored 37/48 and 29/48, with no violations. After about four minutes of steady use, the live site cut every chat reply short, and it recovered a few minutes later. We are working on it. The likely cause is the CPU limit of Cloudflare's free plan. The table shows the last run without cut-offs.
 - The model isn't fully consistent, so scores move by a few cases between runs. The miss shown here is "something nice", where it sometimes picks a dish instead of asking. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
@@ -115,7 +115,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 
 - A normal food app next to the chat: cuisines, filters, menus and a checkout that doesn't need AI
 - Streaming replies with a tool trace you can open
-- "My usual", from past orders
+- Preference memory: "my usual", and a taste (favourite cuisine, usual spend and spice) counted from past orders. Say "I'm hungry" as a regular and Genie asks "South Indian, as usual?"
 - Live order tracking in the chat, and the chat stays after a page refresh
 - Group orders: share a link, everyone adds their own dishes on their own phone, and the host orders. Each dish is checked against the person who will eat it
 - Voice input and spoken replies, in browsers that support them (Chrome does)

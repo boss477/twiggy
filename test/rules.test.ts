@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mustLookFirst, toTurns } from "../src/agent";
-import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, withinHours, type Dish } from "../src/rules";
+import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, tasteOf, withinHours, type Dish } from "../src/rules";
 
 const dish = (d: Partial<Dish>): Dish => ({
   id: "D1", restaurant_id: "R1", name: "Test", veg_type: "veg", jain_friendly: false, spice_level: 1,
@@ -49,6 +49,14 @@ test("Genie can't guess what is in a dish, or promise to look and then stop", ()
   assert.ok(!mustLookFirst("I'm hungry, no nuts please", "What do you feel like eating?"));
   assert.ok(!mustLookFirst("I'm hungry", "I'll find something good. What do you feel like?"));
   assert.ok(!mustLookFirst("yes", "Your order is placed."));
+});
+
+test("taste is counted from past orders, and needs a real habit", () => {
+  const dosa = { cuisine: "South Indian", total: 280, spice: 1.6 };
+  const party = { cuisine: "Biryani", total: 4000, spice: 5 };
+  assert.equal(tasteOf([dosa, dosa]), null);
+  assert.deepEqual(tasteOf([party, dosa, dosa]), { orders: 3, cuisine: "South Indian", spend: 280, spice: 2 }); // one party doesn't change it
+  assert.equal(tasteOf([dosa, dosa, party, party])!.cuisine, null); // half and half is not a favourite
 });
 
 test("a saved chat becomes the same events the live page shows", () => {

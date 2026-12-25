@@ -51,7 +51,7 @@ app.post("/mcp", (c) => handleMcp(c.req.raw, c.env.DB, c.get("user")));
 // The server is stateless, so there is no event stream to open (GET) or session to end (DELETE). The MCP spec allows 405 here.
 app.all("/mcp", (c) => c.json({ error: "METHOD_NOT_ALLOWED", message: "Use POST." }, 405, { Allow: "POST" }));
 
-app.get("/api/profile", (c) => c.json(c.get("user")));
+app.get("/api/profile", async (c) => c.json({ ...c.get("user"), taste: await commerce.getTaste(c.env.DB, c.get("user")) }));
 app.put("/api/profile", async (c) => {
   await auth.updateProfile(c.env.DB, c.get("user"), await body(c, auth.profileSchema));
   return c.json({ ok: true });
