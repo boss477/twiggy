@@ -1,10 +1,13 @@
 // Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
 import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
-import { $, api, el, foodMark, json, keepFocus, state } from "./core.js";
+import { $, api, el, icon, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel, forgetGroup, groupPanel, openInvite, setUpGroups } from "./group.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STEP_LABELS = ["Placed", "Accepted", "Preparing", "On the way", "Delivered"];
+const STEP_ICONS = ["receipt", "shop", "pot", "bike", "home"];
+/** The prompt says never to show ids, but the model sometimes reads out the order id. */
+const withoutIds = (text) => text.replace(/(your )?(order|confirmation) id( is|:)?\s*(ord|conf)_[\w-]*\.?|\(?\b(ord|conf)_[\w-]*\)?/gi, "");
 const DIETS = { veg: "Vegetarian", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-veg" };
 let spoken = false; // true when the last message came from the microphone, so the reply is read aloud
 
@@ -208,8 +211,10 @@ function confirmCard(preview) {
 }
 
 async function trackCard(orderId) {
-  const items = STEP_LABELS.map((label) => el("li", { textContent: label }));
+  const items = STEP_LABELS.map((label, i) => el("li", {}, icon(STEP_ICONS[i]), label));
   const title = el("strong", { textContent: "Order placed" });
+  const arrival = el("p", { className: "arrival" });
+  const route = el("p", { className: "route" });
   const cancel = el("button", { className: "quiet", textContent: "Cancel order", onclick: async () => {
     try { update(await json(`/api/orders/${orderId}/cancel`, "POST")); } catch (e) { title.textContent = e.message; cancel.remove(); }
   } });
@@ -217,11 +222,16 @@ async function trackCard(orderId) {
     const step = STEPS.indexOf(order.status);
     title.textContent = order.status === "CANCELLED" ? "Order cancelled" : `${order.restaurant.name}: ${STEP_LABELS[step]}`;
     items.forEach((item, i) => { item.classList.toggle("done", i <= step); item.classList.toggle("now", i === step); });
+    const time = new Date(Date.parse(order.placed_at) + order.eta_minutes * 60_000).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+    arrival.replaceChildren(...(order.status === "CANCELLED" ? [] : order.status === "DELIVERED" ? [icon("home"), "Delivered. Enjoy your food!"] : [icon("clock"), `Arriving by ${time}`]));
+    route.replaceChildren(el("span", {}, icon("shop"), order.restaurant.name), el("span", {}, icon("home"), order.address));
     if (step === -1 || step >= 2) cancel.remove();
   }
-  $("#log").append(el("div", { className: "track" }, title, el("ol", {}, ...items), el("div", {}, cancel)));
+  $("#log").append(el("div", { className: "track" }, title, arrival, el("ol", {}, ...items), route,
+    el("p", { className: "muted", textContent: "This is a demo, so the steps finish in about 5 minutes." }), el("div", {}, cancel)));
   scrollDown();
-  await readEvents(await api(`/api/orders/${orderId}/events`), update);
+  let first = true;
+  await readEvents(await api(`/api/orders/${orderId}/events`), (order) => { update(order); if (first) scrollDown(); first = false; });
 }
 
 const scrollDown = () => { $("#log").scrollTop = $("#log").scrollHeight; };
@@ -233,11 +243,12 @@ function addTurn(text) {
   const reply = el("div", { className: "genie waiting", ariaBusy: "true", tabIndex: -1 }, trace, say);
   $("#log").append(el("div", { className: "me" }, el("p", { textContent: text })), reply);
   const running = new Map();
+  let raw = "";
   const turn = { reply, say, preview: null, order: null, askAgain: false };
 
   turn.show = (event) => {
-    if (event.type === "text") say.textContent = (say.textContent + event.text).replaceAll("**", "");
-    if (event.type === "retract") say.textContent = "";
+    if (event.type === "text") say.textContent = withoutIds((raw += event.text).replaceAll("**", ""));
+    if (event.type === "retract") say.textContent = raw = "";
     if (event.type === "error") say.textContent = event.message;
     if (event.type === "tool_start") {
       const row = el("details", {}, el("summary", { textContent: describeTool(event.name, event.args) }));

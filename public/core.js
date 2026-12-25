@@ -11,6 +11,26 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+const ICONS = {
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+  shop: "M4 10v10h16V10M3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5",
+  pot: "M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 11h20M9 7c-1-1.500 1-2 0-4M14 7c-1-1.500 1-2 0-4",
+  bike: "M5.5 21a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 21a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 17.5V14l-3-3 4-3 2 3h2M15 5.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+  home: "M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+};
+/** A small line drawing in the colour of the text around it. Decorative: the words next to it say the same. */
+export function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
 const FOOD_TYPES = { veg: "Vegetarian", egg: "Contains egg", nonveg: "Non-vegetarian" };
 /** The green, yellow or red food mark, with a name for people who can't see the colour. */
 export const foodMark = (type) => el("span", { className: `mark ${type}`, role: "img", ariaLabel: FOOD_TYPES[type], title: FOOD_TYPES[type] });

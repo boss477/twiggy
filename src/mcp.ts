@@ -8,7 +8,7 @@ import { RuleError, type User } from "./rules";
 
 const restaurant = z.object({
   id: z.string(), name: z.string(), city: z.string(), cuisine: z.string(), rating: z.number(), price_band: z.number(),
-  is_open: z.boolean(), open_hours: z.string(), within_open_hours: z.boolean(), travel_minutes: z.number(),
+  is_open: z.boolean(), open_hours: z.string(), within_open_hours: z.boolean(), travel_minutes: z.number(), distance_km: z.number(),
 });
 const dish = z.object({
   id: z.string(), name: z.string(), veg_type: z.enum(["veg", "egg", "nonveg"]), jain_friendly: z.boolean(),

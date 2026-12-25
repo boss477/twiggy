@@ -93,7 +93,7 @@ function card(r) {
       el("span", { className: "from", textContent: `Dishes from ₹${Math.min(...r.matching_dishes.map((d) => d.price))}` })),
     el("strong", { textContent: r.name }),
     el("span", { className: "facts" }, rating(r.rating), `${fastest} min`),
-    el("span", { className: "muted", textContent: r.cuisine }),
+    el("span", { className: "muted", textContent: `${r.cuisine} · ${r.distance_km} km away` }),
     r.within_open_hours ? null : el("span", { className: "late", textContent: `Usually open ${r.open_hours}` }));
 }
 
@@ -106,7 +106,7 @@ export async function showMenu(id) {
   const blocked = dishes.filter((d) => !d.allowed);
   keepFocus($("#browse"), () => $("#browse").replaceChildren(
     el("button", { className: "quiet back", textContent: "← All restaurants", onclick: showHome }),
-    el("div", { className: "place" }, el("h2", { textContent: r.name }), el("p", { className: "facts" }, rating(r.rating), `${r.cuisine} · open ${r.open_hours}`),
+    el("div", { className: "place" }, el("h2", { textContent: r.name }), el("p", { className: "facts" }, rating(r.rating), `${r.cuisine} · ${r.distance_km} km away · open ${r.open_hours}`),
       r.is_open ? null : el("p", { className: "late", textContent: "Closed. Not taking orders." })),
     el("div", { className: "menu" }, ...safe.map((d) => dishRow(d, r))),
     blocked.length ? el("details", { className: "blocked" },

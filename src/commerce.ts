@@ -1,6 +1,6 @@
 // All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
 import {
-  blockedReason, CANCEL_WINDOW_MS, orderStatus, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
+  blockedReason, CANCEL_WINDOW_MS, orderStatus, roadKm, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
   unverifiableAllergens, withinHours, type Dish, type PastOrder, type User,
 } from "./rules";
 import { groupOf, type Member } from "./group";
@@ -29,6 +29,7 @@ function restaurantView(r: Restaurant, user: User) {
   return {
     id: r.id, name: r.name, city: r.city, cuisine: r.cuisine, rating: r.rating, price_band: r.price_band, is_open: r.is_open,
     open_hours: r.open_hours, within_open_hours: withinHours(r.open_hours, Date.now()), travel_minutes: travelMinutes(r, user),
+    distance_km: Math.round(roadKm(r, user) * 10) / 10,
   };
 }
 

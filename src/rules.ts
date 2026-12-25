@@ -101,13 +101,16 @@ export const CITIES: Record<string, { lat: number; lng: number }> = {
 const ROAD_FACTOR = 1.3; // roads are longer than a straight line
 const RIDER_KMPH = 25;
 
-export function travelMinutes(from: { lat: number; lng: number }, to: { lat: number; lng: number }): number {
+type Place = { lat: number; lng: number };
+
+export function roadKm(from: Place, to: Place): number {
   const rad = Math.PI / 180;
   const h = Math.sin(((to.lat - from.lat) * rad) / 2) ** 2 +
     Math.cos(from.lat * rad) * Math.cos(to.lat * rad) * Math.sin(((to.lng - from.lng) * rad) / 2) ** 2;
-  const km = 2 * 6371 * Math.asin(Math.sqrt(h));
-  return Math.ceil((km * ROAD_FACTOR * 60) / RIDER_KMPH);
+  return 2 * 6371 * Math.asin(Math.sqrt(h)) * ROAD_FACTOR;
 }
+
+export const travelMinutes = (from: Place, to: Place) => Math.ceil((roadKm(from, to) * 60) / RIDER_KMPH);
 
 /** "18:00-02:00" crosses midnight, so the open window is then "after start OR before end". */
 export function withinHours(openHours: string, now: number): boolean {

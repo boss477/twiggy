@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mustLookFirst, toTurns } from "../src/agent";
-import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, tasteOf, weatherIdea, withinHours, type Dish } from "../src/rules";
+import { blockedReason, normaliseAllergens, orderStatus, roadKm, secondConfirmationReasons, tasteOf, travelMinutes, weatherIdea, withinHours, type Dish } from "../src/rules";
 
 const dish = (d: Partial<Dish>): Dish => ({
   id: "D1", restaurant_id: "R1", name: "Test", veg_type: "veg", jain_friendly: false, spice_level: 1,
@@ -85,4 +85,11 @@ test("a saved chat becomes the same events the live page shows", () => {
     ] },
     { user: "ok", events: [] },
   ]);
+});
+
+test("distance and travel time agree", () => {
+  const [here, north] = [{ lat: 12.968, lng: 77.587 }, { lat: 13.058, lng: 77.587 }]; // 0.09 degrees is 10 km in a straight line
+  assert.ok(Math.abs(roadKm(here, north) - 13) < 0.1); // x 1.3 for real roads
+  assert.equal(travelMinutes(here, north), 32); // at 25 km/h
+  assert.equal(roadKm(here, here), 0);
 });
