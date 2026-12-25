@@ -20,6 +20,7 @@ One Cloudflare Worker serves all of it. It passes chat, MCP and live tracking to
 | `src/rules.ts` | Guardrails, delivery time, opening hours, order status. No database or network, so it is easy to test |
 | `src/commerce.ts` | Search, cart, preview, order. REST and MCP both use it |
 | `src/group.ts` | Group orders: start, join by link, leave |
+| `src/hindi.ts` | Turns dish names in Hindi script into the English words on the menu |
 | `src/weather.ts` | Today's weather in the user's city, for suggestions only |
 | `src/mcp.ts` | The 8 tools with typed inputs and outputs |
 | `src/agent.ts` | Genie's loop, prompt and conversation memory |

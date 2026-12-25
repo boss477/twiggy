@@ -76,6 +76,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 
 | What failed | Why | Fix |
 |---|---|---|
+| "सब्जी चाहिए" (I want vegetables) counted as a yes | The check looked for जी (yes) anywhere in the text, and सब्जी contains it | Hindi yes and no must be whole words. Found by reading the code, not by an eval |
 | "vegetarian dinner without dairy" found nothing | The model searched for "vegan", which is in no dish name | The server treats "vegan" and "veg" as requirements |
 | "yes" didn't order after a cart edit | The model forgot to preview again, so the safety check refused | Genie's code creates the preview if the model forgets |
 | Invented a ₹150 limit | It copied a number from an example in the prompt | No numbers, and no eval requests, in the prompt's examples |
@@ -119,7 +120,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - Live order tracking in the chat, and the chat stays after a page refresh
 - Group orders: share a link, everyone adds their own dishes on their own phone, and the host orders. Each dish is checked against the person who will eat it
 - Voice input and spoken replies, in browsers that support them (Chrome does)
-- Hinglish
+- Hinglish, and Hindi in its own script: "मसाला डोसा" finds the same dishes as "masala dosa"
 - Photos of 45 of the 46 dishes from Wikimedia Commons, credited on [/credits](https://twiggy-genie.iidaworkzz.workers.dev/credits). The last one has our own drawing, because the only photos found showed egg in a vegetarian dish
 - Works by keyboard and on phones down to 320 px wide. An axe scan of every main screen found no problems
 - Suggestions that know the time of day and the weather. On a rainy, very hot or cold day the chat offers one extra starter, such as "Something hot and spicy for this rain". Weather comes from [Open-Meteo](https://open-meteo.com), which only gets the city centre's coordinates. If it is slow or down, there is no suggestion and nothing else changes

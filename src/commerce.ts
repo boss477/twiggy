@@ -4,6 +4,7 @@ import {
   unverifiableAllergens, withinHours, type Dish, type PastOrder, type User,
 } from "./rules";
 import { groupOf, type Member } from "./group";
+import { toEnglish } from "./hindi";
 
 const CONFIRMATION_TTL_MS = 10 * 60_000;
 const MAX_QUANTITY = 50;
@@ -50,7 +51,7 @@ const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "lunc
 const CHEAP = new Set(["cheap", "cheaper", "cheapest", "sasta"]);
 const FAST = new Set(["fast", "faster", "fastest", "quick", "quickest"]);
 
-const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
+const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).map((w) => w.replace(/s$/, ""));
 
 export async function searchRestaurants(db: D1Database, user: User, f: SearchFilters) {
   const [restaurants, dishes] = await db.batch([
@@ -58,7 +59,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     db.prepare("SELECT d.* FROM restaurants r JOIN dishes d ON d.restaurant_id = r.id WHERE r.city = ?").bind(user.city),
   ]);
   const menus = Map.groupBy((dishes.results as DishRow[]).map(toDish), (d) => d.restaurant_id);
-  const allWords = words(f.query ?? "");
+  const allWords = words(toEnglish(f.query ?? ""));
   // "veg" and "vegan" are requirements, not dish names. Taken literally, "vegan" matched nothing at all.
   const vegan = allWords.includes("vegan");
   const vegOnly = f.veg_only || vegan || allWords.includes("veg");
@@ -70,7 +71,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
 
   const found = (restaurants.results as Restaurant[]).flatMap((row) => {
     const r = { ...row, is_open: !!row.is_open };
-    if (f.cuisine && words(r.cuisine).join(" ") !== words(f.cuisine).join(" ")) return [];
+    if (f.cuisine && words(r.cuisine).join(" ") !== words(toEnglish(f.cuisine)).join(" ")) return [];
     if (f.min_rating && r.rating < f.min_rating) return [];
 
     const travel = travelMinutes(r, user);

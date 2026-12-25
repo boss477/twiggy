@@ -137,6 +137,14 @@ test("'vegan' in a search means veg and dairy-free, not a dish name", async () =
   assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => d.veg_type === "veg" && !d.allergens.includes("dairy"))));
 });
 
+test("a search in Hindi script finds the same dishes as in English letters", async () => {
+  const call = await connect(nonveg);
+  const [hindi, english] = [await call("search_restaurants", { query: "मसाला डोसा" }), await call("search_restaurants", { query: "masala dosa" })];
+  assert.ok(english.total_found > 0);
+  assert.deepEqual(hindi, english);
+  assert.equal((await call("search_restaurants", { query: "पिज़्ज़ा" })).total_found, 0);
+});
+
 test("cheapest and fastest are worked out by the server, not by the model", async () => {
   const user = { diet: "eggetarian", allergens: ["gluten"], city: "Chennai" };
   const call = await connect(user);
