@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { toTurns } from "../src/agent";
+import { mustLookFirst, toTurns } from "../src/agent";
 import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, withinHours, type Dish } from "../src/rules";
 
 const dish = (d: Partial<Dish>): Dish => ({
@@ -40,6 +40,15 @@ test("order status moves with time", () => {
   assert.equal(orderStatus(0, null, 90_000), "PREPARING");
   assert.equal(orderStatus(0, null, 999_000), "DELIVERED");
   assert.equal(orderStatus(0, 5, 999_000), "CANCELLED");
+});
+
+test("Genie can't guess what is in a dish, or promise to look and then stop", () => {
+  assert.ok(mustLookFirst("does the idli have gluten?", "Idli is made from rice, so no."));
+  assert.ok(mustLookFirst("what allergens are in the masala dosa?", "It has none."));
+  assert.ok(mustLookFirst("find me a dosa", "Let me search for it first."));
+  assert.ok(!mustLookFirst("I'm hungry, no nuts please", "What do you feel like eating?"));
+  assert.ok(!mustLookFirst("I'm hungry", "I'll find something good. What do you feel like?"));
+  assert.ok(!mustLookFirst("yes", "Your order is placed."));
 });
 
 test("a saved chat becomes the same events the live page shows", () => {

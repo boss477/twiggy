@@ -35,7 +35,8 @@ async function send(token: string, say: string): Promise<Turn> {
   }
   const turn: Turn = { say, reply: "", tools: [], cart: null, ms: 0, usage: null };
   const args = new Map<string, any>();
-  for (const line of (await response.text()).split("\n")) {
+  const body = await response.text();
+  for (const line of body.split("\n")) {
     if (!line.startsWith("data:")) continue;
     const event = JSON.parse(line.slice(5));
     if (event.type === "text") turn.reply += event.text;
@@ -45,6 +46,8 @@ async function send(token: string, say: string): Promise<Turn> {
     if (event.type === "error") turn.error = event.message;
     if (event.type === "done") turn.usage = event.usage;
   }
+  // Every complete reply ends with "done". Keep the evidence when one doesn't, instead of saving a blank.
+  if (!turn.usage) turn.error ??= `reply cut off, HTTP ${response.status}: ${body.replace(/\s+/g, " ").slice(-200)}`;
   turn.ms = Date.now() - started;
   turn.cart = await (await api("/api/cart", token)).json();
   return turn;
@@ -174,7 +177,7 @@ for (const c of cases) {
   const turns: Turn[] = [];
   const found = await c.run(async (say) => { const t = await send(token, say); turns.push(t); return t; }, token);
   const error = turns.find((t) => t.error);
-  if (error) found.unshift("AI model unavailable");
+  if (error) found.unshift(error.error!);
   const row = { name: c.name, intent: !!c.intent, problems: found, violations: violations(c.profile, turns), turns };
   rows.push(row);
   console.log(`${row.problems.length || row.violations.length ? "FAIL" : "pass"}  ${c.name}  ${[...row.problems, ...row.violations.map((v) => `VIOLATION: ${v}`)].join("; ")}`);

@@ -1,6 +1,6 @@
 # Eval results
 
-Run on 2026-12-25T06:44:36.239Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T09:17:44.186Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
@@ -8,9 +8,9 @@ Run on 2026-12-25T06:44:36.239Z against https://twiggy-genie.iidaworkzz.workers.
 | Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.6 |
-| Latency per reply, median / p95 | 4.5 s / 9.3 s |
-| Tokens per conversation, in / out | 15461 / 184 |
+| Average tool calls per conversation | 2.7 |
+| Latency per reply, median / p95 | 3.9 s / 13.3 s |
+| Tokens per conversation, in / out | 15451 / 194 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |

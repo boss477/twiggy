@@ -292,7 +292,8 @@ async function send(text) {
       if (event.type === "cart") showCart(event.cart);
       scrollDown();
     });
-  } catch (e) { turn.say.textContent = e.message; }
+  } catch (e) { turn.say.textContent = e.code ? e.message : ""; } // no code: the connection broke halfway
+  if (!turn.say.textContent) turn.say.textContent = "That reply was cut off. Your cart is safe, so please try again.";
   turn.finish({ buttons: true, track: true });
   if (spoken) speak(turn.say.textContent);
   spoken = false;

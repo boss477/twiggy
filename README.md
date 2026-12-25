@@ -58,9 +58,9 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 | Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.6 |
-| Latency per reply, median / p95 | 4.5 s / 9.3 s |
-| Tokens per conversation, in / out | 15461 / 184 |
+| Average tool calls per conversation | 2.7 |
+| Latency per reply, median / p95 | 3.9 s / 13.3 s |
+| Tokens per conversation, in / out | 15451 / 194 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -69,6 +69,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - The 40 sample intents contain only 13 different requests, so we added 8 multi-turn and trap cases.
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
+- One run on 25 December scored 37/48, with no violations: 21 replies on the live site came back empty. We couldn't reproduce it in 440 more requests, and the next full run is the one shown here. The eval now records the exact error, and the page says when a reply was cut off.
 - The model isn't fully consistent, so scores move by a few cases between runs. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
@@ -81,6 +82,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | Genie said "I've added it" when it hadn't, or asked "shall I add it?" | Nothing compared its words with the cart | If the cart didn't change, the code sends the model back once |
 | Orders above ₹2,000 took three yeses | The model counted the yeses itself | It always calls `place_order`, and the server decides |
 | Genie quoted ₹286 when the cart, edited on the page, was ₹858 | It answered from earlier messages | The current cart goes into the prompt with every message, and this is now an eval case |
+| Told a user with a gluten allergy that idli has none, without looking | It answered from general knowledge | A reply about what is in a dish is sent back once if no tool was used |
 | Some models' searches were rejected | They send `null` for unused fields | `null` counts as "not given" |
 
 ## Run it locally
