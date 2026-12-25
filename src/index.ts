@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
@@ -9,7 +10,8 @@ import * as group from "./group";
 import { handleMcp } from "./mcp";
 import { RuleError, type User } from "./rules";
 
-type Env = { Bindings: LlmEnv & { DB: D1Database; CHAT_LIMIT: RateLimit }; Variables: { user: User } };
+type Bindings = LlmEnv & { DB: D1Database; CHAT_LIMIT: RateLimit; RUNNER: DurableObjectNamespace<Runner>; IN_RUNNER?: true };
+type Env = { Bindings: Bindings; Variables: { user: User } };
 const app = new Hono<Env>();
 
 app.use("/mcp", cors({ origin: "*", exposeHeaders: ["WWW-Authenticate"] })); // browser clients such as MCP Inspector
@@ -46,6 +48,20 @@ const requireUser = async (c: Context<Env>, next: () => Promise<void>) => {
 };
 app.use("/mcp", requireUser);
 app.use("/api/*", requireUser);
+
+/**
+ * Cloudflare's free plan allows a Worker 10 ms of CPU per request, and cuts replies off if it keeps using more. A chat needs about 40.
+ * A Durable Object may use 30 seconds, so these routes run in one, with the same code. Each user has their own, so nobody waits for others.
+ */
+export class Runner extends DurableObject<Bindings> {
+  fetch(request: Request) { return app.fetch(request, { ...this.env, IN_RUNNER: true }); }
+}
+const inRunner = async (c: Context<Env>, next: () => Promise<void>) => {
+  if (c.env.IN_RUNNER) return next();
+  return c.env.RUNNER.get(c.env.RUNNER.idFromName(c.get("user").id)).fetch(c.req.raw);
+};
+app.on("POST", ["/mcp", "/api/chat"], inRunner);
+app.get("/api/orders/:id/events", inRunner);
 
 app.post("/mcp", (c) => handleMcp(c.req.raw, c.env.DB, c.get("user")));
 // The server is stateless, so there is no event stream to open (GET) or session to end (DELETE). The MCP spec allows 405 here.

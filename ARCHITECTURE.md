@@ -13,7 +13,7 @@
                          D1 (SQLite)
 ```
 
-One Cloudflare Worker serves all of it.
+One Cloudflare Worker serves all of it. It passes chat, MCP and live tracking to a Durable Object that runs the same code (`Runner` in `src/index.ts`).
 
 | File | Job |
 |---|---|
@@ -96,6 +96,7 @@ These checks make Genie more reliable. They are not the safety layer: allergens,
 
 | Decision | Gain | Cost |
 |---|---|---|
+| Chat, MCP and live tracking run in a Durable Object, one per user | A free Worker may use 10 ms of CPU per request and a chat needs about 60. A Durable Object may use 30 seconds. The code and rules are the same | One more hop, and the token is checked twice |
 | One Worker with D1 | One deploy, no server that goes to sleep, and real transactions | Tied to Cloudflare |
 | Genie calls its tools through MCP | One set of tools. The evals exercise what outside assistants use | A little extra work per message |
 | Stateless MCP: `POST` only, 405 for `GET` | Any instance can answer, and there are no sessions to lose | The server can't push messages to MCP clients |

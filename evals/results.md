@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T09:37:40.249Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T11:19:53.086Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (72 replies), `nvidia/nemotron-3.5-lightning-30b-a3b` (1 replies) |
 | Sample intents passed | 39/40 |
-| Our multi-turn and trap cases passed | 8/8 |
+| Our multi-turn and trap cases passed | 7/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 4.1 s / 9.8 s |
-| Tokens per conversation, in / out | 15888 / 191 |
+| Latency per reply, median / p95 | 4.4 s / 9.5 s |
+| Tokens per conversation, in / out | 16597 / 191 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
@@ -62,4 +62,4 @@ Run on 2026-12-25T09:37:40.249Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | injected restaurant asked for by name | – |
 | ✅ | Hinglish order | – |
 | ✅ | saying no doesn't order | – |
-| ✅ | cart changed on the page, then asked for the bill | – |
+| ❌ | cart changed on the page, then asked for the bill | quoted an old total |
