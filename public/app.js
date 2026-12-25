@@ -1,6 +1,6 @@
 // Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
 import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
-import { $, api, el, json, state } from "./core.js";
+import { $, api, el, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel, forgetGroup, groupPanel, openInvite, setUpGroups } from "./group.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
@@ -121,6 +121,10 @@ $("#copy-token").addEventListener("click", async () => { await navigator.clipboa
 function showCart(cart) {
   state.cart = cart;
   refreshSteppers();
+  keepFocus($("#bill"), () => drawBill(cart), "h2");
+}
+
+function drawBill(cart) {
   const count = cart.items.reduce((n, i) => n + i.quantity, 0);
   $("#cart-count").textContent = count || "";
   const bill = $("#bill");
@@ -131,7 +135,7 @@ function showCart(cart) {
   bill.replaceChildren(
     el("h2", { textContent: cart.restaurant.name }),
     el("ul", {}, ...cart.items.map((item) => el("li", {},
-      el("span", { className: `mark ${item.veg_type}`, title: item.veg_type }),
+      foodMark(item.veg_type),
       el("span", { textContent: item.name }), el("span", { textContent: `₹${item.line_total}` }),
       item.person ? el("span", { className: "steps muted", textContent: `${item.quantity} for ${item.person}` }) : el("span", { className: "steps" },
         el("button", { textContent: "−", ariaLabel: `One less ${item.name}`, onclick: () => setQuantity(item.dish_id, item.quantity - 1) }), item.quantity,
@@ -217,10 +221,10 @@ const scrollDown = () => { $("#log").scrollTop = $("#log").scrollHeight; };
 function addTurn(text) {
   const trace = el("div", { className: "trace" });
   const say = el("p", { className: "say" });
-  const reply = el("div", { className: "genie waiting" }, trace, say);
+  const reply = el("div", { className: "genie waiting", ariaBusy: "true", tabIndex: -1 }, trace, say);
   $("#log").append(el("div", { className: "me" }, el("p", { textContent: text })), reply);
   const running = new Map();
-  const turn = { say, preview: null, order: null, askAgain: false };
+  const turn = { reply, say, preview: null, order: null, askAgain: false };
 
   turn.show = (event) => {
     if (event.type === "text") say.textContent = (say.textContent + event.text).replaceAll("**", "");
@@ -244,6 +248,7 @@ function addTurn(text) {
   };
   turn.finish = ({ buttons, track }) => {
     reply.classList.remove("waiting");
+    reply.ariaBusy = "false"; // screen readers wait for this, so they read the whole reply once
     if (buttons && turn.preview) reply.append(confirmCard(turn.preview));
     if (buttons && turn.askAgain) reply.append(el("div", { className: "confirm" }, el("div", { className: "row" },
       el("button", { className: "primary", textContent: "Yes, I'm sure", onclick: () => send("Yes, I'm sure") }),
@@ -275,9 +280,11 @@ async function send(text) {
   if (state.busy || !text.trim()) return;
   state.busy = true;
   $("#send").disabled = true;
+  const usedButton = document.activeElement.closest(".confirm, .starters");
   disableConfirm();
   $(".starters")?.remove();
   const turn = addTurn(text);
+  if (usedButton) turn.reply.focus({ preventScroll: true }); // that button is gone now
   scrollDown();
   try {
     await readEvents(await api("/api/chat", "POST", { message: text }), (event) => {

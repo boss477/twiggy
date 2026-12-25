@@ -25,7 +25,7 @@ label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
 input, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 16px; color: var(--ink); }
 fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
 legend { font-size: 14px; color: var(--muted); padding: 0; margin-bottom: 4px; }
-fieldset label { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+fieldset label { min-height: 24px; display: flex; align-items: center; gap: 6px; color: var(--ink); }
 fieldset input { width: auto; }
 #profile-fields, #signup-fields, .card, dialog form { display: grid; gap: 14px; }
 
@@ -68,8 +68,8 @@ nav { display: flex; }
 #mic[aria-pressed="true"] { background: var(--chilli); color: #fff; }
 
 /* Tool trace */
-.trace { font: 13px/1.5 var(--mono); color: var(--muted); display: grid; gap: 2px; }
-.trace summary { cursor: pointer; overflow-wrap: anywhere; }
+.trace { font: 13px/1.5 var(--mono); color: var(--muted); display: grid; }
+.trace summary { cursor: pointer; padding-block: 2.5px; overflow-wrap: anywhere; }
 .trace .refused summary { color: var(--chilli); }
 .trace pre { margin: 6px 0; padding: 10px; background: var(--leaf-soft); color: var(--ink); border-radius: 8px; max-height: 220px; overflow: auto; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -99,6 +99,7 @@ aside { overflow-y: auto; padding: 16px; background: var(--ground); }
 .group p { overflow-wrap: anywhere; }
 .invite { border: 1px solid var(--line); }
 .guest { display: grid; gap: 14px; }
+.genie:focus { outline: none; } /* focused by code after a chat button is used, not a control */
 .mark { width: 15px; height: 15px; margin-top: 3px; border: 2px solid; border-radius: 3px; display: grid; place-items: center; }
 .mark::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mark.veg { color: var(--veg); } .mark.egg { color: var(--egg); } .mark.nonveg { color: var(--nonveg); }
@@ -129,7 +130,7 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
 .card-r:hover .photo img { transform: scale(1.05); }
 .from { position: absolute; inset: auto 0 0; padding: 22px 12px 8px; color: #fff; font-weight: 700; background: linear-gradient(transparent, rgb(10 30 24 / .82)); }
 .facts { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.rating { background: var(--veg); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 13px; }
+.rating { white-space: nowrap; background: var(--veg); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 13px; }
 .late { color: var(--chilli); font-size: 14px; }
 .nothing { grid-column: 1 / -1; display: grid; gap: 12px; justify-items: start; }
 .back { justify-self: start; margin-left: -12px; }
@@ -145,6 +146,7 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
 .add.active { background: var(--veg); color: #fff; }
 .blocked { border-top: 1px solid var(--line); padding-top: 14px; font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
 .blocked summary { cursor: pointer; }
+.blocked summary, #browse a { padding-block: 6px; }
 #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100vw - 24px); background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 12px; display: flex; gap: 12px; align-items: center; }
 #toast button { color: var(--turmeric); font-weight: 700; padding: 4px; white-space: nowrap; }
 
@@ -161,6 +163,7 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
   #open-profile { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
   #find { order: 3; flex: 1 0 100%; max-width: none; }
   header nav { order: 4; margin: 0 -10px -6px; }
+  .app[data-tab="cart"] header nav { flex: 1 0 100%; }
   .app[data-tab="genie"] #find, .app[data-tab="cart"] #find, .app[data-tab="home"] header nav, .app[data-tab="genie"] header nav { display: none; }
   #browse, .chat, aside { grid-area: 2 / 1; border: 0; max-height: none; }
   .app[data-tab="home"] :is(.chat, aside), .app[data-tab="genie"] :is(#browse, aside), .app[data-tab="cart"] :is(#browse, .chat) { display: none; }

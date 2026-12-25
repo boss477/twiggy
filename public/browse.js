@@ -1,6 +1,6 @@
 // The food-app side of the page: cuisines, filters, restaurant cards, menus and a normal checkout. No AI involved.
 import { CUISINE_NAMES, cuisineArt, dishArt } from "./art.js";
-import { $, el, json, state } from "./core.js";
+import { $, el, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel } from "./group.js";
 
 const QUICK = [["Under 30 min", "max_eta_minutes", 30], ["Rated 4+", "min_rating", 4], ["Dishes under ₹200", "max_price", 200], ["Spicy", "min_spice", 3]];
@@ -28,7 +28,7 @@ export async function showHome() {
   openMenuId = null;
   const toggle = (run) => () => { run(); showHome(); };
   const list = el("div", { className: "cards" }, el("p", { className: "muted", textContent: "Finding food near you…" }));
-  $("#browse").replaceChildren(
+  keepFocus($("#browse"), () => $("#browse").replaceChildren(
     el("h2", { textContent: "What's on your mind?" }),
     el("div", { className: "cuisines" }, ...CUISINE_NAMES.map((name) => {
       const button = el("button", { onclick: toggle(() => { filters.cuisine = filters.cuisine === name ? null : name; }) }, cuisineArt(name), el("span", { textContent: name }));
@@ -40,7 +40,7 @@ export async function showHome() {
       button.setAttribute("aria-pressed", filters.quick.has(key));
       return button;
     })),
-    list, el("a", { className: "muted", href: "credits.html", textContent: "Photo credits" }));
+    list, el("a", { className: "muted", href: "credits.html", textContent: "Photo credits" })), "h2");
 
   const params = new URLSearchParams({ limit: 20 });
   if (filters.cuisine) params.set("cuisine", filters.cuisine);
@@ -77,21 +77,21 @@ export async function showMenu(id) {
   openMenuId = id;
   const safe = dishes.filter((d) => d.allowed);
   const blocked = dishes.filter((d) => !d.allowed);
-  $("#browse").replaceChildren(
+  keepFocus($("#browse"), () => $("#browse").replaceChildren(
     el("button", { className: "quiet back", textContent: "← All restaurants", onclick: showHome }),
     el("div", { className: "place" }, el("h2", { textContent: r.name }), el("p", { className: "facts" }, rating(r.rating), `${r.cuisine} · open ${r.open_hours}`),
       r.is_open ? null : el("p", { className: "late", textContent: "Closed. Not taking orders." })),
     el("div", { className: "menu" }, ...safe.map((d) => dishRow(d, r))),
     blocked.length ? el("details", { className: "blocked" },
       el("summary", { textContent: `${blocked.length} dishes hidden because of your diet or allergies` }),
-      ...blocked.map((d) => el("p", {}, el("strong", { textContent: d.name }), ` ${d.blocked_reason.replace("the user is", "you are").replace("the user's", "your").replaceAll("_", " ")}`))) : null);
+      ...blocked.map((d) => el("p", {}, el("strong", { textContent: d.name }), ` ${d.blocked_reason.replace("the user is", "you are").replace("the user's", "your").replaceAll("_", " ")}`))) : ""), ".back");
   $("#browse").scrollTop = 0;
   refreshSteppers();
 }
 
 function dishRow(d, r) {
   return el("article", { className: "dish" },
-    el("div", {}, el("span", { className: `mark ${d.veg_type}`, title: d.veg_type }), el("h3", { textContent: d.name }),
+    el("div", {}, foodMark(d.veg_type), el("h3", { textContent: d.name }),
       el("p", { className: "price", textContent: `₹${d.price}` }),
       el("p", { className: "muted", textContent: `★ ${d.rating.toFixed(1)} · ${d.eta_minutes} min · ${["No spice", "Mild", "Mild", "Medium", "Hot", "Very hot"][d.spice_level]}` }),
       d.allergens.length ? el("p", { className: "muted", textContent: `Contains ${d.allergens.join(", ").replaceAll("_", " ")}` }) : null),
@@ -104,10 +104,10 @@ export function refreshSteppers() {
     const quantity = state.cart?.items.find((i) => i.dish_id === box.dish.id && !i.person)?.quantity ?? 0;
     const set = (n) => () => setQuantity(box.dish.id, n);
     box.classList.toggle("active", quantity > 0);
-    box.replaceChildren(...(quantity
+    keepFocus(box, () => box.replaceChildren(...(quantity
       ? [el("button", { textContent: "−", ariaLabel: `One less ${box.dish.name}`, onclick: set(quantity - 1) }), el("span", { textContent: quantity }),
         el("button", { textContent: "+", ariaLabel: `One more ${box.dish.name}`, onclick: set(quantity + 1) })]
-      : [el("button", { textContent: "ADD", ariaLabel: `Add ${box.dish.name}`, onclick: set(1) })]));
+      : [el("button", { textContent: "ADD", ariaLabel: `Add ${box.dish.name}`, onclick: set(1) })])), "button:last-child");
   });
 }
 

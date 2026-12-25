@@ -118,4 +118,5 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - Voice input and spoken replies, in browsers that support them (Chrome does)
 - Hinglish
 - Photos of 45 of the 46 dishes from Wikimedia Commons, credited on [/credits](https://twiggy-genie.iidaworkzz.workers.dev/credits). The last one has our own drawing, because the only photos found showed egg in a vegetarian dish
+- Works by keyboard and on phones down to 320 px wide. An axe scan of every main screen found no problems
 - Suggestions that know the time of day
