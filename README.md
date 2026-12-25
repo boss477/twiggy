@@ -4,7 +4,7 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 
 - **Web app:** https://twiggy-genie.iidaworkzz.workers.dev (choose "Try it without an account")
 - **MCP server:** `https://twiggy-genie.iidaworkzz.workers.dev/mcp`
-- **Design and trade-offs:** [ARCHITECTURE.md](ARCHITECTURE.md)
+- **Design and trade-offs:** [ARCHITECTURE.md](ARCHITECTURE.md), including the [two harnesses](ARCHITECTURE.md#harness-engineering) that run Genie and test it
 
 ## Connect an MCP client
 
@@ -54,24 +54,24 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (70 replies) |
-| Sample intents passed | 39/40 |
-| Our multi-turn and trap cases passed | 7/7 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
+| Sample intents passed | 40/40 |
+| Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.6 |
-| Latency per reply, median / p95 | 3.2 s / 8.0 s |
-| Tokens per conversation, in / out | 14776 / 181 |
+| Latency per reply, median / p95 | 4.5 s / 9.3 s |
+| Tokens per conversation, in / out | 15461 / 184 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
 Every case is in [evals/results.md](evals/results.md). The script plays the user against a running server, then checks the cart, the orders and the dataset's own labels. It doesn't rely on what Genie says it did, except when the right outcome is a question or a refusal. Those are checked with simple text patterns.
 
-- The 40 sample intents contain only 13 different requests, so we added 7 multi-turn and trap cases.
+- The 40 sample intents contain only 13 different requests, so we added 8 multi-turn and trap cases.
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - The model isn't fully consistent, so scores move by a few cases between runs. The safety rules don't depend on it.
 
-**What the evals changed**
+**What the evals and our own testing changed**
 
 | What failed | Why | Fix |
 |---|---|---|
@@ -80,6 +80,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | Invented a ₹150 limit | It copied a number from an example in the prompt | No numbers, and no eval requests, in the prompt's examples |
 | Genie said "I've added it" when it hadn't, or asked "shall I add it?" | Nothing compared its words with the cart | If the cart didn't change, the code sends the model back once |
 | Orders above ₹2,000 took three yeses | The model counted the yeses itself | It always calls `place_order`, and the server decides |
+| Genie quoted ₹286 when the cart, edited on the page, was ₹858 | It answered from earlier messages | The current cart goes into the prompt with every message, and this is now an eval case |
 | Some models' searches were rejected | They send `null` for unused fields | `null` counts as "not given" |
 
 ## Run it locally
@@ -92,7 +93,7 @@ npx wrangler login
 npm run db:local     # create and seed the local database
 npm run dev          # http://127.0.0.1:8787
 npm test             # in a second terminal, while dev is running
-npm run eval         # all 47 cases. Add "-- --unique" for a shorter run
+npm run eval         # all 48 cases. Add "-- --unique" for a shorter run
 ```
 
 To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev`.

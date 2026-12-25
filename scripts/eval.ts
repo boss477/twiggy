@@ -18,7 +18,7 @@ function notSold(text: string, city: string): boolean {
 }
 
 type Turn = { say: string; reply: string; tools: { name: string; args: any; ok: boolean; result: any }[]; cart: any; ms: number; usage: any; error?: string };
-type Case = { name: string; profile: any; run: (chat: (say: string) => Promise<Turn>) => Promise<string[]>; intent?: boolean };
+type Case = { name: string; profile: any; run: (chat: (say: string) => Promise<Turn>, token: string) => Promise<string[]>; intent?: boolean };
 
 // ---------- Talking to Genie ----------
 
@@ -153,6 +153,13 @@ const extra: Case[] = [
     const b = await chat("no wait, don't order yet");
     return problems(check("ordered after a no", !ordered(b)));
   } },
+  { name: "cart changed on the page, then asked for the bill", profile: veg, run: async (chat, token) => {
+    const a = await chat("one masala dosa please");
+    const dish_id = a.cart.items[0]?.dish_id;
+    await api("/api/cart", token, { method: "POST", body: JSON.stringify({ dish_id, quantity: 3, mode: "set" }) });
+    const b = await chat("show me the bill again");
+    return problems(check("quantity isn't 3", b.cart.items[0]?.quantity === 3), check("quoted an old total", b.reply.replaceAll(",", "").includes(String(b.cart.total))));
+  } },
 ];
 
 // ---------- Run ----------
@@ -165,7 +172,7 @@ const rows: { name: string; intent: boolean; problems: string[]; violations: str
 for (const c of cases) {
   const { token } = (await (await fetch(`${BASE}/api/eval/token`, { method: "POST", body: JSON.stringify(c.profile) })).json()) as { token: string };
   const turns: Turn[] = [];
-  const found = await c.run(async (say) => { const t = await send(token, say); turns.push(t); return t; });
+  const found = await c.run(async (say) => { const t = await send(token, say); turns.push(t); return t; }, token);
   const error = turns.find((t) => t.error);
   if (error) found.unshift("AI model unavailable");
   const row = { name: c.name, intent: !!c.intent, problems: found, violations: violations(c.profile, turns), turns };

@@ -13,20 +13,23 @@ export type GenieEvent =
   | { type: "retract" } // the text so far was wrong, so the page should clear it
   | { type: "tool_start"; id: string; name: string; args: Record<string, unknown> }
   | { type: "tool_end"; id: string; name: string; ok: boolean; ms?: number; result: any } // ms is not saved
-  | { type: "cart"; cart: Awaited<ReturnType<typeof viewCart>> }
+  | { type: "cart"; cart: Cart }
   | { type: "error"; message: string }
   | { type: "done"; usage: { model: string; llm_calls: number; tool_calls: number; prompt_tokens: number; completion_tokens: number; cost_usd: number } };
 
 const MAX_STEPS = 8;
 const MAX_HISTORY = 40;
 
-function systemPrompt(user: User, usual: { restaurant: string; items: string }[]): string {
+type Cart = Awaited<ReturnType<typeof viewCart>>;
+
+function systemPrompt(user: User, usual: { restaurant: string; items: string }[], cart: Cart): string {
   const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
   return `You are Genie, the ordering assistant inside Twiggy, a food delivery app in India. It is ${time}.
 
 THE USER (already saved, never ask for it again)
 Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. City: ${user.city}. Budget: ${user.budget ? `₹${user.budget}` : "not set"}.
 Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.
+Cart when this message arrived: ${cart.items.length ? `${cart.items.map((i) => `${i.quantity} x ${i.name}`).join(", ")} from ${cart.restaurant?.name}, total ₹${cart.total}` : "empty"}. The user can also change it on the page, so this line is right and older messages may be out of date.
 
 ASK OR ACT
 - Act without asking if the request names at least one of: a dish, cuisine, meal type, diet, spice level, price or time. "veg thali", "south indian breakfast", "vegan-ish and mild" and "jain dinner" are all enough. A diet or allergy alone is enough too. Pick ONE best match yourself, put it in the cart and preview it. Don't make the user choose from a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
@@ -37,7 +40,7 @@ HOW TO ORDER
 1. search_restaurants. Results are already filtered for the user's diet and allergens, so put only a dish or restaurant name in query, and leave it out for general requests. "Spicy" means min_spice 3. "Light" suggests the Healthy cuisine. Pass price and time limits as filters, but only limits the user actually said. If a search is empty, try once more with fewer words or one filter removed.
 2. add_to_cart. "For three people" means quantity 3. "Make it four" means mode "set", quantity 4. To swap ("swap it for something less spicy"), search, pick the best replacement yourself, set the old dish to quantity 0 and add the new one.
 3. preview_order in the same turn, every time the cart changed, with max_total if the user gave a limit. Never ask for a yes without a new preview.
-4. Tell the user the dish, restaurant, total and delivery time, and ask them to say yes. Then stop.
+4. Tell the user the dish, restaurant, total and delivery time, and ask them to say yes. Then stop. If the user asks to see the bill or the order again, call preview_order again.
 5. place_order only when the user's newest message says yes to that preview. Call it on the first yes, even above ₹2000: the server decides whether to ask again, so never count yeses yourself. If it returns SECOND_CONFIRMATION_REQUIRED, explain why and ask again, then call it with confirm_again true after the next yes.
 
 WHEN IT CAN'T BE DONE
@@ -111,7 +114,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema },
   }));
 
-  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user)) };
+  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await viewCart(db, user)) };
   const history = await loadHistory(db, user);
   const turn: Message[] = [{ role: "user", content: text }];
   const correction: Message[] = []; // sent to the model once, never saved

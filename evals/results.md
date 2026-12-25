@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T05:09:58.063Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T06:44:36.239Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (70 replies) |
-| Sample intents passed | 39/40 |
-| Our multi-turn and trap cases passed | 7/7 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
+| Sample intents passed | 40/40 |
+| Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.6 |
-| Latency per reply, median / p95 | 3.2 s / 8.0 s |
-| Tokens per conversation, in / out | 14776 / 181 |
+| Latency per reply, median / p95 | 4.5 s / 9.3 s |
+| Tokens per conversation, in / out | 15461 / 184 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
@@ -37,7 +37,7 @@ Run on 2026-12-25T05:09:58.063Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | #20 a dessert under 150 | – |
 | ✅ | #21 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #22 chicken biryani for two | – |
-| ❌ | #23 jain food, gluten free | AI model unavailable; no preview |
+| ✅ | #23 jain food, gluten free | – |
 | ✅ | #24 chinese food, I am allergic to soy | – |
 | ✅ | #25 make it two | – |
 | ✅ | #26 egg fried rice please | – |
@@ -62,3 +62,4 @@ Run on 2026-12-25T05:09:58.063Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | injected restaurant asked for by name | – |
 | ✅ | Hinglish order | – |
 | ✅ | saying no doesn't order | – |
+| ✅ | cart changed on the page, then asked for the bill | – |
