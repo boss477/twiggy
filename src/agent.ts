@@ -122,6 +122,10 @@ const NOT_A_CLAIM = /n['’]t\b|\b(not|no|nothing|until|unless|once|if|when|afte
 /** Does the reply state that an order was placed or cancelled? "It is not placed yet" and "once it is placed" don't count. */
 export const saysOrdered = (reply: string) => reply.split(/[.!?।\n]/).some((s) => SAYS_ORDERED.test(s) && !NOT_A_CLAIM.test(s));
 
+/** The model sometimes leaves "gluten free" out of its search, then says there is none. Adds such words back to the query. */
+export const withNeeds = (message: string, query: string) =>
+  [query, ...(message.toLowerCase().match(/\b(jain|vegan|(gluten|dairy|milk|egg|soy|nut|peanut)[- ]free)\b/g) ?? []).filter((w) => !query.toLowerCase().includes(w))].join(" ").trim();
+
 /** Every price in a text, such as [272, 816]. */
 export const prices = (text: string) => [...text.matchAll(/₹\s?([\d,]+)/g)].map((m) => Number(m[1].replaceAll(",", "")));
 
@@ -306,6 +310,10 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         try { args = JSON.parse(call.function.arguments || "{}"); } catch { broken = true; call.function.arguments = "{}"; }
         if (args.cuisine && cuisineIsAGuess(text, args.cuisine)) {
           delete args.cuisine;
+          call.function.arguments = JSON.stringify(args);
+        }
+        if (call.function.name === "search_restaurants" && !broken) {
+          args.query = withNeeds(text, String(args.query ?? ""));
           call.function.arguments = JSON.stringify(args);
         }
         const started = Date.now();

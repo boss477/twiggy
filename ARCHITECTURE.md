@@ -110,7 +110,7 @@ These checks make Genie more reliable. They are not the safety layer: allergens,
 | 6. Unhandled tool errors | Each broken rule has a code and a message that says what to do next |
 | 7. Context overflow | The last 40 messages are kept, and older tool results are shortened |
 | 8. Cascading errors | Preview and order check everything again from the database, so an early mistake can't reach the order |
-| 9. Infinite loops | A repeated identical call is refused, which also stops a dish being added twice (new, two tests). A turn ends after 8 steps |
+| 9. Infinite loops | A repeated identical call is refused, which also stops a dish being added twice (new, two tests). After a repeated search, the model loses the search tool for that turn. A turn ends after 8 steps |
 | 10. Agents talking past each other | There is only one agent |
 | 11. No verification step | The checks above, plus the bill that the user confirms |
 | 12. An agent where a workflow would do | Browsing, the cart, checkout and tracking work without AI. Only free text goes to Genie |

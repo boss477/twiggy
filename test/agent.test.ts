@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
-import { cuisineIsAGuess, isClearRequest, needsSearch, prices, runTurn, saysOrdered, type GenieEvent } from "../src/agent";
+import { cuisineIsAGuess, isClearRequest, needsSearch, prices, runTurn, saysOrdered, withNeeds, type GenieEvent } from "../src/agent";
 import { addToCart, trackOrder, viewCart } from "../src/commerce";
 import type { User } from "../src/rules";
 
@@ -106,6 +106,11 @@ test("repeats a search: it loses the search tool, so it has to use what it found
   await genie("jain lunch", search, search, { text: "Which one?" });
   const offered = asked.map((a) => a.tools.some((t: any) => t.function.name === "search_restaurants"));
   assert.deepEqual(offered.slice(0, 3), [true, true, false]);
+});
+
+test("a search always includes the diet words the user said", () => {
+  assert.equal(withNeeds("jain food, gluten free", "jain"), "jain gluten free");
+  assert.equal(withNeeds("masala dosa", "masala dosa"), "masala dosa");
 });
 
 test("lunch searches every cuisine unless the user named one", () => {

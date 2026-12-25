@@ -76,6 +76,8 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 
 | What failed | Why | Fix |
 |---|---|---|
+| Asked "what should I eat tonight?", Genie made up restaurants and prices | Nothing checked where a price came from. Found with 30 new messages, not our own cases | A reply with a price that no tool or message gave is sent back to search |
+| "jain food, gluten free" from a non-veg user: "none are gluten free", which was false | The search ignored "jain", and the model left out "gluten free" | The search treats "jain" as a requirement, and the code adds the user's diet words to every search |
 | "सब्जी चाहिए" (I want vegetables) counted as a yes | The check looked for जी (yes) anywhere in the text, and सब्जी contains it | Hindi yes and no must be whole words. Found by reading the code, not by an eval |
 | Genie could say "Your order is placed" when nothing was ordered, and add a dish three times if the model repeated itself | Nothing compared its words with the tools' results. Found with a fake model that misbehaves on purpose, not in a real chat | The claim is removed unless a tool confirmed it, and identical calls are refused |
 | "breakfast, I'm in IIT Bombay" put a dish from Bengaluru in the cart | Every searchable message was treated as an order, and the city was ignored | Loose messages get recommendations to pick from, and Genie says which city is set. Both are now eval cases |
