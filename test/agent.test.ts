@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
-import { runTurn, saysOrdered, wrongTotal, type GenieEvent } from "../src/agent";
+import { isClearRequest, needsSearch, runTurn, saysOrdered, wrongTotal, type GenieEvent } from "../src/agent";
 import { addToCart, trackOrder, viewCart } from "../src/commerce";
 import type { User } from "../src/rules";
 
@@ -80,6 +80,28 @@ test("recommends several dishes and offers to add one: nothing is added", async 
   const text = "Idli Sambar for ₹409 or Masala Dosa for ₹272. Tell me which one and I'll add it.";
   const { said } = await genie("south indian", { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, { text });
   assert.equal(said, text);
+  assert.equal((await viewCart(db, user)).items.length, 0);
+});
+
+test("a request with a limit gets one dish and a bill, not a list", async () => {
+  const list = { text: "Idli Sambar for ₹409 or Masala Dosa for ₹272. Which one would you like?" };
+  await genie("a vegetarian dinner under 500", { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, list, { calls: [["add_to_cart", { dish_id: dish.id }], ["preview_order", {}]] }, { text: "Say yes to order." });
+  assert.equal((await viewCart(db, user)).items.length, 1);
+  for (const clear of ["jain food, gluten free", "a dessert under 150", "chicken biryani for two", "get me breakfast"]) assert.ok(isClearRequest(clear), clear);
+  for (const loose of ["breakfast", "south indian", "what's good under 200?", "suggest a jain dinner"]) assert.ok(!isClearRequest(loose), loose);
+  for (const other of ["make it 2", "no wait, don't order yet", "I want to change my address"]) assert.ok(!needsSearch(other), other);
+});
+
+test("dodges a clear request twice, first without searching and then with a list: it still ends with a bill", async () => {
+  await genie("jain food, gluten free", { text: "I'll look for that. What would you like?" }, { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, { text: "Would you like Idli Sambar or Masala Dosa?" }, { calls: [["add_to_cart", { dish_id: dish.id }], ["preview_order", {}]] }, { text: "Say yes to order." });
+  assert.equal((await viewCart(db, user)).items.length, 1);
+});
+
+test("the user's request can't be met: the alternatives aren't added", async () => {
+  for (const text of ["There is no pizza. You could have Idli Sambar for ₹409.", "I can't add prawn curry because of your allergy. I'll add Idli Sambar if you like."]) {
+    const { said } = await genie("I want prawn curry", { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, { text });
+    assert.equal(said, text);
+  }
   assert.equal((await viewCart(db, user)).items.length, 0);
 });
 

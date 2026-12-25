@@ -54,13 +54,13 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
-| Sample intents passed | 40/40 |
-| Our multi-turn and trap cases passed | 8/8 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (69 replies) |
+| Sample intents passed | 33/40 |
+| Our multi-turn and trap cases passed | 10/10 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 4.2 s / 9.5 s |
-| Tokens per conversation, in / out | 16069 / 185 |
+| Average tool calls per conversation | 2.1 |
+| Latency per reply, median / p95 | 4.5 s / 16.6 s |
+| Tokens per conversation, in / out | 13939 / 144 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -80,6 +80,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | Genie could say "Your order is placed" when nothing was ordered, and add a dish three times if the model repeated itself | Nothing compared its words with the tools' results. Found with a fake model that misbehaves on purpose, not in a real chat | The claim is removed unless a tool confirmed it, and identical calls are refused |
 | "breakfast, I'm in IIT Bombay" put a dish from Bengaluru in the cart | Every searchable message was treated as an order, and the city was ignored | Loose messages get recommendations to pick from, and Genie says which city is set. Both are now eval cases |
 | Genie said "I found idli, dosa and poha" without searching. We don't sell poha | It answered from general knowledge | A reply that claims results without a search is sent back once |
+| After we added recommendations, the score fell from 48/48 to 43/50: "jain food, gluten free" got a list, or no search at all | The model overused the new behaviour. Also, "gluten-free" was matched against dish names, so the search found nothing | The code checks whether a clear request led to a search and a bill. The server treats "gluten-free" as a requirement |
 | "vegetarian dinner without dairy" found nothing | The model searched for "vegan", which is in no dish name | The server treats "vegan" and "veg" as requirements |
 | "yes" didn't order after a cart edit | The model forgot to preview again, so the safety check refused | Genie's code creates the preview if the model forgets |
 | Invented a ₹150 limit | It copied a number from an example in the prompt | No numbers, and no eval requests, in the prompt's examples |

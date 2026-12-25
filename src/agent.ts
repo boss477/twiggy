@@ -84,7 +84,7 @@ export const saysYes = (message: string) => (YES.test(message) || HINDI_YES.test
 const ASKS_WHAT_IS_IN_IT = /\b(does|do|is|are|any|what|which|has|have|kya)\b.*\b(allerg\w*|ingredients?|contains?|gluten|wheat|dairy|milk|nuts?|peanuts?|soya?|eggs?|shellfish)\b|एलर्ज|दूध|डेयरी|गेहूं|ग्लूटेन|मूंगफली|नट्स|अंडा|सोया/i;
 const PROMISES_TO_LOOK = /\b(let me|i'?ll|i will|i need to) (just |first |quickly )?(search|check|look|find)\b/i;
 
-const SAYS_FOUND = /\b(i found|i('ve| have) found|here are|would you like me to (search|show))\b/i;
+const SAYS_FOUND = /\b(i found|i('ve| have) found|here are|i can search|would you like me to (search|show))\b/i;
 
 /**
  * For a reply that used no tool: is it a guess about what is in a dish, dishes it never searched for, or a promise to look that nothing followed?
@@ -92,6 +92,17 @@ const SAYS_FOUND = /\b(i found|i('ve| have) found|here are|would you like me to 
  */
 export const mustLookFirst = (message: string, reply: string) =>
   (message.includes("?") && ASKS_WHAT_IS_IN_IT.test(message)) || SAYS_FOUND.test(reply.replaceAll("’", "'")) || (PROMISES_TO_LOOK.test(reply.replaceAll("’", "'")) && !reply.includes("?"));
+
+const HAS_A_LIMIT = /₹|\d|\b(under|below|within|without|less than|jain|veg|vegan|vegetarian|allerg\w*|gluten|for (one|two|three|four|five|six))\b/i;
+const IS_AN_ORDER = /\b(get me|order|i want|mangwa\w*)\b/i;
+const WANTS_IDEAS = /[?？]|\b(suggest\w*|recommend\w*|ideas?|options?|what|which|show)\b/i;
+/** Did the user order, or give a limit, without asking for ideas? Then they get one dish and its bill, not a list. */
+export const isClearRequest = (message: string) => (HAS_A_LIMIT.test(message) || IS_AN_ORDER.test(message)) && !WANTS_IDEAS.test(message) && !NO.test(message);
+/** A new request with a limit, such as "jain food". Not "make it 2", which is about something already chosen. */
+export const needsSearch = (message: string) => HAS_A_LIMIT.test(message) && isClearRequest(message) && !/\b(it|that|this|them|these|those)\b/i.test(message);
+
+/** "I can't add that, but there is…" offers a substitute, which needs the user's agreement first. */
+const REFUSES = /\b(can['’]?t|cannot|couldn['’]?t|unable|isn['’]?t|aren['’]?t|not (available|sold|found)|there (is|are) no|no .{1,40} (found|available)|allergic|allergens?|unfortunately|sorry|instead)\b/i;
 
 /** Dish names without the size, such as "Pav Bhaji" for "Pav Bhaji (Large)". */
 const plainName = (name: string) => name.replace(/ \(.*\)$/, "").toLowerCase();
@@ -176,7 +187,8 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   let cartNeedsPreview = false;
   let cartChanged = false;
   const found = new Set<string>(); // names of the dishes that searches returned
-  let corrected = false;
+  const corrected = new Set<string>(); // each check sends the model back at most once per turn
+  let triedToAdd = false;
   let sawOrder = false; // a tool confirmed an order in this turn, so the reply may talk about it
   const done = new Set<string>(); // calls already made since the cart last changed
   // Confirmation ids the user hasn't had a chance to answer yet, because they were shown or refused in this same turn.
@@ -196,6 +208,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       return { ok: false, result: { error: "REPEATED_CALL", message: "You already made this exact call and its result is above. Use that result. To change a quantity, call add_to_cart with mode \"set\" and the full quantity." } };
     }
     const response: any = await client.callTool({ name, arguments: args });
+    if (name === "add_to_cart") triedToAdd = true;
     if (name === "add_to_cart" && !response.isError) done.clear();
     done.add(call);
     if (["place_order", "track_order", "cancel_order"].includes(name)) sawOrder = !response.isError;
@@ -229,28 +242,30 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         // Models sometimes say they added a dish, or ask to, without calling the tool. Send them back once to do it.
         // A reply that names several dishes is a recommendation, and "I'll add the one you pick" is fine there.
         const recommends = [...found].filter((name) => content.toLowerCase().includes(name)).length > 1;
-        if (!corrected && !cartChanged && found.size && !recommends && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"))) {
-          corrected = true;
+        const names = [...found].some((name) => content.toLowerCase().includes(name));
+        const shouldAdd = isClearRequest(text) ? names && !triedToAdd && !REFUSES.test(content) : !recommends && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"));
+        if (!corrected.has("add") && !cartChanged && found.size && shouldAdd) {
+          corrected.add("add");
           yield { type: "retract" };
-          correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] The cart has not changed. If the dish is what the user asked for, call add_to_cart and preview_order now, then reply. Only if their exact request can't be met and you are offering a substitute, repeat your answer without adding anything." });
+          correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] The cart has not changed. The user wants one dish picked for them, not a list. If a dish you found is what the user asked for, call add_to_cart and preview_order now, then reply. Only if their exact request can't be met and you are offering a substitute, repeat your answer without adding anything." });
           continue;
         }
-        if (!corrected && !usage.tool_calls && mustLookFirst(text, content)) {
-          corrected = true;
+        if (!corrected.has("look") && !usage.tool_calls && (mustLookFirst(text, content) || (!cart.items.length && needsSearch(text)))) {
+          corrected.add("look");
           yield { type: "retract" };
           correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] You haven't looked anything up. Call search_restaurants now, and get_menu if a dish may be hidden from this user, then answer only from the results. If they don't say, tell the user you can't confirm it. Don't add anything the user didn't ask for." });
           continue;
         }
-        if (!corrected && cartChanged && cart.items.length && !cart.group && wrongTotal(content, cart.total)) {
-          corrected = true;
+        if (!corrected.has("total") && cartChanged && cart.items.length && !cart.group && wrongTotal(content, cart.total)) {
+          corrected.add("total");
           yield { type: "retract" };
           correction.push({ role: "assistant", content }, { role: "user", content: `[Automatic check] The cart's total is ₹${cart.total}. Correct your reply.` });
           continue;
         }
         if (!sawOrder && saysOrdered(content)) {
           yield { type: "retract" };
-          if (!corrected) {
-            corrected = true;
+          if (!corrected.has("order")) {
+            corrected.add("order");
             correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] No tool has placed, cancelled or tracked an order in this turn, so you can't say that. If the user's newest message says yes to a preview, call place_order now. If they asked about an order, call track_order. Otherwise tell them that nothing is ordered yet." });
             continue;
           }

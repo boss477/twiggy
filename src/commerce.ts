@@ -1,6 +1,6 @@
 // All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
 import {
-  blockedReason, CANCEL_WINDOW_MS, CITIES, orderStatus, riderProgress, roadKm, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
+  blockedReason, CANCEL_WINDOW_MS, CITIES, KNOWN_ALLERGENS, normaliseAllergens, orderStatus, riderProgress, roadKm, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
   unverifiableAllergens, withinHours, type Dish, type PastOrder, type User,
 } from "./rules";
 import { groupOf, type Member } from "./group";
@@ -60,7 +60,14 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     db.prepare("SELECT d.* FROM restaurants r JOIN dishes d ON d.restaurant_id = r.id WHERE r.city = ?").bind(user.city),
   ]);
   const menus = Map.groupBy((dishes.results as DishRow[]).map(toDish), (d) => d.restaurant_id);
-  const allWords = words(toEnglish(f.query ?? ""));
+  // "gluten-free" is a requirement too. No dish has it in its name.
+  const freeOf: string[] = [];
+  const query = toEnglish(f.query ?? "").replace(/([a-z]+)[\s-]free\b/gi, (phrase, food) => {
+    const allergens = normaliseAllergens([food]).filter((a) => KNOWN_ALLERGENS.includes(a));
+    freeOf.push(...allergens);
+    return allergens.length ? "" : phrase;
+  });
+  const allWords = words(query);
   // "veg" and "vegan" are requirements, not dish names. Taken literally, "vegan" matched nothing at all.
   const vegan = allWords.includes("vegan");
   const vegOnly = f.veg_only || vegan || allWords.includes("veg");
@@ -79,7 +86,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     const matching = (menus.get(r.id) ?? []).filter((d) => {
       const haystack = words(`${d.name} ${r.name} ${r.cuisine}`);
       return queryWords.every((w) => haystack.some((h) => h.startsWith(w))) &&
-        (!vegOnly || d.veg_type === "veg") && (!vegan || !d.allergens.includes("dairy")) &&
+        (!vegOnly || d.veg_type === "veg") && (!vegan || !d.allergens.includes("dairy")) && !freeOf.some((a) => d.allergens.includes(a)) &&
         d.price <= (f.max_price ?? Infinity) &&
         d.spice_level >= minSpice && d.spice_level <= (f.max_spice ?? 5) &&
         d.prep_minutes + travel <= (f.max_eta_minutes ?? Infinity);

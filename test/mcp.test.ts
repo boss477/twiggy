@@ -145,6 +145,15 @@ test("a search in Hindi script finds the same dishes as in English letters", asy
   assert.equal((await call("search_restaurants", { query: "पिज़्ज़ा" })).total_found, 0);
 });
 
+test("'gluten-free' in a search is a requirement, not a dish name", async () => {
+  const call = await connect(nonveg);
+  for (const [query, allergen] of [["jain gluten-free", "gluten"], ["dairy free food", "dairy"], ["nut-free", "peanut"]]) {
+    const found = await call("search_restaurants", { query, limit: 20 });
+    assert.ok(found.total_found > 0, query);
+    assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => !d.allergens.includes(allergen))), query);
+  }
+});
+
 test("cheapest and fastest are worked out by the server, not by the model", async () => {
   const user = { diet: "eggetarian", allergens: ["gluten"], city: "Chennai" };
   const call = await connect(user);
