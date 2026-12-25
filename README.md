@@ -54,13 +54,13 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (72 replies), `nvidia/nemotron-3.5-lightning-30b-a3b` (1 replies) |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
 | Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.6 |
-| Latency per reply, median / p95 | 4.2 s / 9.4 s |
-| Tokens per conversation, in / out | 15683 / 175 |
+| Average tool calls per conversation | 2.7 |
+| Latency per reply, median / p95 | 4.2 s / 9.5 s |
+| Tokens per conversation, in / out | 16069 / 185 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -70,7 +70,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. The last four runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. The last five runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 
