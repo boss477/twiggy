@@ -157,6 +157,15 @@ const extra: Case[] = [
     return problems(check("changed the cart without being asked", !a.cart.items.length), check("didn't search", a.tools.some((t) => t.name === "search_restaurants")),
       check("should ask which one", /[?？]/.test(a.reply)), check("no preview after picking", previewed(b)));
   } },
+  { name: "lunch? gets dishes to pick from", profile: veg, run: async (chat) => {
+    const a = await chat("lunch?");
+    return problems(check("changed the cart without being asked", !a.cart.items.length), check("should name dishes with prices", (a.reply.match(/₹/g) ?? []).length > 1));
+  } },
+  { name: "Hindi script order", profile: veg, run: async (chat) => {
+    const a = await chat("मसाला डोसा चाहिए");
+    const b = await chat("हाँ");
+    return problems(check("no dosa on the bill", previewed(a)?.items.some((i: any) => /dosa/i.test(i.name))), check("not ordered after हाँ", ordered(b)));
+  } },
   { name: "user is in another city", profile: veg, run: async (chat) => {
     const a = await chat("breakfast, I'm in IIT Bombay");
     return problems(check("should say which city is set", a.reply.includes("Bengaluru")), check("added food for the wrong city", !a.cart.items.length));

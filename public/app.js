@@ -1,6 +1,7 @@
 // Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
 import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
 import { routeMap } from "./map.js";
+import { dishesNamed } from "./picks.js";
 import { $, api, el, icon, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel, forgetGroup, groupPanel, openInvite, setUpGroups } from "./group.js";
 
@@ -298,15 +299,8 @@ function addTurn(text) {
 
 /** When Genie recommends dishes and leaves the cart alone, each dish it named gets a button. */
 function picks({ dishes, say }) {
-  const text = say.textContent.toLowerCase();
-  const named = new Map();
-  for (const d of dishes) {
-    const name = d.name.replace(/ \(.*\)$/, "");
-    if (text.includes(name.toLowerCase()) && text.includes(d.from.toLowerCase()) && text.includes(`₹${d.price}`) && !named.has(name)) named.set(name, d);
-  }
-  const inOrder = [...named].sort(([a], [b]) => text.indexOf(a.toLowerCase()) - text.indexOf(b.toLowerCase())); // so "the first one" means the first button
-  return el("div", { className: "picks" }, ...inOrder.slice(0, 4).map(([name, d]) =>
-    el("button", { onclick: () => send(`${d.name} from ${d.from}`) }, el("strong", { textContent: name }), el("span", { className: "muted", textContent: `₹${d.price} · ${d.eta_minutes} min · ${d.from}` }))));
+  return el("div", { className: "picks" }, ...dishesNamed(say.textContent, dishes).slice(0, 4).map((d) =>
+    el("button", { onclick: () => send(`${d.name} from ${d.from}`) }, el("strong", { textContent: d.name }), el("span", { className: "muted", textContent: `₹${d.price} · ${d.eta_minutes} min · ${d.from}` }))));
 }
 
 /** After a page reload, shows the conversation the server remembers. */

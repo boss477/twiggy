@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+// @ts-expect-error plain JavaScript, shared with the page
+import { dishesNamed } from "../public/picks.js";
 import { mustLookFirst, toTurns } from "../src/agent";
 import { blockedReason, normaliseAllergens, orderStatus, riderProgress, roadKm, secondConfirmationReasons, tasteOf, travelMinutes, weatherIdea, withinHours, type Dish } from "../src/rules";
 
@@ -100,4 +102,15 @@ test("distance and travel time agree", () => {
   assert.ok(Math.abs(roadKm(here, north) - 13) < 0.1); // x 1.3 for real roads
   assert.equal(travelMinutes(here, north), 32); // at 25 km/h
   assert.equal(roadKm(here, here), 0);
+});
+
+test("each button is the dish that Genie named, with its own restaurant and price", () => {
+  const d = (id: string, name: string, price: number, from: string) => ({ id, name, price, from });
+  const dishes = [d("a", "Idli Sambar (Combo)", 343, "Chaat Hub 1"), d("b", "Masala Dosa (Combo)", 343, "Chaat Hub 1"), d("c", "Idli Sambar", 409, "Sweet Corner 85"),
+    d("d", "Masala Dosa (Large)", 272, "Sweet Corner 85"), d("e", "Mysore Masala Dosa (Regular)", 272, "Sweet Corner 85"), d("f", "Mysore Masala Dosa (Combo)", 343, "Chaat Hub 1")];
+  const ids = (reply: string) => dishesNamed(reply, dishes).map((x: any) => x.id).join("");
+  assert.equal(ids("Here are some lunch options: Idli Sambar from Sweet Corner 85 for ₹409, Masala Dosa Large from Sweet Corner 85 for ₹272, or Idli Sambar Combo from Chaat Hub 1 for ₹343."), "cda");
+  assert.equal(ids("Mysore Masala Dosa Regular from Sweet Corner 85 for ₹272 or Mysore Masala Dosa Combo from Chaat Hub 1 for ₹343."), "ef");
+  assert.equal(ids("At Sweet Corner 85: Idli Sambar for ₹409, Masala Dosa Large for ₹272."), "cd");
+  assert.equal(ids("Masala Dosa from Sweet Corner 85 for ₹999."), ""); // a price that no search returned gets no button
 });

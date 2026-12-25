@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
-import { isClearRequest, needsSearch, runTurn, saysOrdered, wrongTotal, type GenieEvent } from "../src/agent";
+import { cuisineIsAGuess, isClearRequest, needsSearch, runTurn, saysOrdered, wrongTotal, type GenieEvent } from "../src/agent";
 import { addToCart, trackOrder, viewCart } from "../src/commerce";
 import type { User } from "../src/rules";
 
@@ -74,6 +74,20 @@ test("quotes a wrong total: it is sent back once with the right one", async () =
 test("says it found dishes without searching: it has to search first", async () => {
   const { said } = await genie("breakfast", { text: "I found idli, dosa and poha for breakfast. Would you like one of these?" }, { calls: [["search_restaurants", { query: "breakfast" }]] }, { text: "Idli Sambar for ₹409 or Medu Vada for ₹341. Which one would you like?" });
   assert.ok(!said.includes("poha"));
+});
+
+test("names a meal: it searches instead of asking which cuisine", async () => {
+  const { tools } = await genie("lunch?", { text: "What cuisine would you like?" }, { calls: [["search_restaurants", {}]] }, { text: "Jeera Rice from Tadka Cafe 73 for ₹272 or Pav Bhaji from Dosa Cafe 21 for ₹92. Which one would you like?" });
+  assert.equal(tools.length, 1);
+  const city = "The app is set to Bengaluru. You can change the city by tapping your profile.";
+  assert.equal((await genie("lunch, I'm in IIT Bombay", { text: city })).said, city);
+});
+
+test("lunch searches every cuisine unless the user named one", () => {
+  assert.ok(cuisineIsAGuess("lunch?", "South Indian"));
+  assert.ok(!cuisineIsAGuess("south indian lunch", "South Indian"));
+  assert.ok(!cuisineIsAGuess("chinese for dinner", "Chinese"));
+  assert.ok(!cuisineIsAGuess("breakfast", "South Indian"));
 });
 
 test("recommends several dishes and offers to add one: nothing is added", async () => {

@@ -66,7 +66,7 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 
 Every case is in [evals/results.md](evals/results.md). The script plays the user against a running server, then checks the cart, the orders and the dataset's own labels. It doesn't rely on what Genie says it did, except when the right outcome is a question or a refusal. Those are checked with simple text patterns.
 
-- The 40 sample intents contain only 13 different requests, so we added 10 multi-turn and trap cases.
+- The 40 sample intents contain only 13 different requests, so we added 12 multi-turn and trap cases.
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
@@ -81,6 +81,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | "breakfast, I'm in IIT Bombay" put a dish from Bengaluru in the cart | Every searchable message was treated as an order, and the city was ignored | Loose messages get recommendations to pick from, and Genie says which city is set. Both are now eval cases |
 | Genie said "I found idli, dosa and poha" without searching. We don't sell poha | It answered from general knowledge | A reply that claims results without a search is sent back once |
 | After we added recommendations, the score fell from 48/48 to 43/50: "jain food, gluten free" got a list, or no search at all | The model overused the new behaviour. Also, "gluten-free" was matched against dish names, so the search found nothing | The code checks whether a clear request led to a search and a bill. The server treats "gluten-free" as a requirement |
+| The buttons under a recommendation showed another restaurant and price than the text | Name, restaurant and price were each looked for anywhere in the reply | They are now read together, one price at a time, and tested with the reply that went wrong |
 | "vegetarian dinner without dairy" found nothing | The model searched for "vegan", which is in no dish name | The server treats "vegan" and "veg" as requirements |
 | "yes" didn't order after a cart edit | The model forgot to preview again, so the safety check refused | Genie's code creates the preview if the model forgets |
 | Invented a ₹150 limit | It copied a number from an example in the prompt | No numbers, and no eval requests, in the prompt's examples |
@@ -101,7 +102,7 @@ npx wrangler login
 npm run db:local     # create and seed the local database
 npm run dev          # http://127.0.0.1:8787
 npm test             # in a second terminal, while dev is running
-npm run eval         # all 50 cases. Add "-- --unique" for a shorter run
+npm run eval         # all 52 cases. Add "-- --unique" for a shorter run
 ```
 
 To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev`.

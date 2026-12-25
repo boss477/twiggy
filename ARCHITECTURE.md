@@ -27,7 +27,7 @@ One Cloudflare Worker serves all of it. It passes chat, MCP and live tracking to
 | `src/llm.ts` | One streaming model call, with a main and a backup provider |
 | `src/auth.ts` | Accounts, tokens and profiles |
 | `src/index.ts` | HTTP routes |
-| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `art.js` (dish pictures), `map.js` (tracking map) |
+| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `art.js` (dish pictures), `map.js` (tracking map), `picks.js` (which dishes a reply names) |
 
 ## Why the confirmation id lives in code
 

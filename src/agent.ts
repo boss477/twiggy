@@ -55,7 +55,7 @@ ASK, ADD OR RECOMMEND
 - Another city: only if their newest message says they are in, or want food in, a city other than ${user.city} (or at a place you know is in another city), don't search. Tell them the app is set to ${user.city}, and that they can change the city by tapping their profile at the top of the page. Mention this once. If they just talk about another city, or go on to ask for food, carry on as normal with ${user.city}.
 - Ask exactly one short question, and call no tools, if there is nothing to search for ("I'm hungry", "surprise me"), or if the message refers to something that doesn't exist ("add one more" with an empty cart and no earlier choice). Praise words such as nice, good or tasty say nothing about the food, so ask then too.
 - Add if the message has at least one of these: an order ("get me", "order", "I want", "mangwa do"), a dish name, a price limit, a diet or allergy, a time limit, a number of people or portions. "get me a healthy lunch", "veg thali", "something sweet under 200", "vegan-ish and mild" and "jain dinner" are all enough. Pick ONE best match yourself, put it in the cart and preview it in the same turn. Don't offer a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
-- Recommend if it has none of those: they name only a meal or a cuisine ("breakfast", "south indian"), or ask for ideas ("what's good for dinner?", "suggest something spicy"). Search, then name two or three different dishes with restaurant and price, and ask which one they would like. Change nothing in the cart. When they pick one, add and preview it.
+- Recommend if it has none of those: they name only a meal or a cuisine ("breakfast", "south indian"), or ask for ideas ("what's good for dinner?", "suggest something spicy"). Search without a cuisine unless they named one. Then name two or three clearly different dishes that suit the meal (for lunch and dinner: rice, curry, thali or noodles before idli and vada), not two sizes or versions of the same dish, from different restaurants if you can. Write each as "dish from restaurant for ₹price", and ask which one they would like. Change nothing in the cart. When they pick one, add and preview it.
 - "My usual" means the past orders above.
 
 HOW TO ORDER
@@ -94,15 +94,22 @@ export const mustLookFirst = (message: string, reply: string) =>
   (message.includes("?") && ASKS_WHAT_IS_IN_IT.test(message)) || SAYS_FOUND.test(reply.replaceAll("’", "'")) || (PROMISES_TO_LOOK.test(reply.replaceAll("’", "'")) && !reply.includes("?"));
 
 const HAS_A_LIMIT = /₹|\d|\b(under|below|within|without|less than|jain|veg|vegan|vegetarian|allerg\w*|gluten|for (one|two|three|four|five|six))\b/i;
-const IS_AN_ORDER = /\b(get me|order|i want|mangwa\w*)\b/i;
-const WANTS_IDEAS = /[?？]|\b(suggest\w*|recommend\w*|ideas?|options?|what|which|show)\b/i;
+const IS_AN_ORDER = /\b(get me|order|i want|mangwa\w*)\b|चाहिए|मंगवा/i;
+const WANTS_IDEAS = /[?？]|\b(suggest\w*|recommend\w*|ideas?|options?|what|which|show)\b|क्या|कौन/i;
 /** Did the user order, or give a limit, without asking for ideas? Then they get one dish and its bill, not a list. */
-export const isClearRequest = (message: string) => (HAS_A_LIMIT.test(message) || IS_AN_ORDER.test(message)) && !WANTS_IDEAS.test(message) && !NO.test(message);
+export const isClearRequest = (message: string) => (HAS_A_LIMIT.test(message) || IS_AN_ORDER.test(message)) && !WANTS_IDEAS.test(message) && !NO.test(message) && !HINDI_NO.test(message);
 /** A new request with a limit, such as "jain food". Not "make it 2", which is about something already chosen. */
 export const needsSearch = (message: string) => HAS_A_LIMIT.test(message) && isClearRequest(message) && !/\b(it|that|this|them|these|those)\b/i.test(message);
 
 /** "I can't add that, but there is…" offers a substitute, which needs the user's agreement first. */
-const REFUSES = /\b(can['’]?t|cannot|couldn['’]?t|unable|isn['’]?t|aren['’]?t|not (available|sold|found)|there (is|are) no|no .{1,40} (found|available)|allergic|allergens?|unfortunately|sorry|instead)\b/i;
+const REFUSES = /\b(can['’]?t|cannot|couldn['’]?t|unable|isn['’]?t|aren['’]?t|not (available|sold|found)|there (is|are) no|no .{1,40} (found|available)|allergic|allergens?|unfortunately|sorry|instead)\b|नहीं|नही/i;
+
+const NAMES_A_MEAL = /\b(breakfast|lunch|dinner|nashta)\b|नाश्ता|लंच|डिनर/i;
+/** A meal is enough to search for. The one good reason not to is that the user is in another city, and that reply mentions the profile. */
+export const mealNeedsSearch = (message: string, reply: string) => NAMES_A_MEAL.test(message) && !NO.test(message) && !/profile/i.test(reply);
+/** Asked for "lunch", the model tends to search only South Indian. A cuisine counts for lunch and dinner only if the user named it. */
+export const cuisineIsAGuess = (message: string, cuisine: unknown) =>
+  /\b(lunch|dinner)\b|लंच|डिनर/i.test(message) && !String(cuisine).toLowerCase().split(" ").some((w) => message.toLowerCase().includes(w));
 
 /** Dish names without the size, such as "Pav Bhaji" for "Pav Bhaji (Large)". */
 const plainName = (name: string) => name.replace(/ \(.*\)$/, "").toLowerCase();
@@ -249,7 +256,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
           correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] The cart has not changed. The user wants one dish picked for them, not a list. If a dish you found is what the user asked for, call add_to_cart and preview_order now, then reply. Only if their exact request can't be met and you are offering a substitute, repeat your answer without adding anything." });
           continue;
         }
-        if (!corrected.has("look") && !usage.tool_calls && (mustLookFirst(text, content) || (!cart.items.length && needsSearch(text)))) {
+        if (!corrected.has("look") && !usage.tool_calls && (mustLookFirst(text, content) || mealNeedsSearch(text, content) || (!cart.items.length && needsSearch(text)))) {
           corrected.add("look");
           yield { type: "retract" };
           correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] You haven't looked anything up. Call search_restaurants now, and get_menu if a dish may be hidden from this user, then answer only from the results. If they don't say, tell the user you can't confirm it. Don't add anything the user didn't ask for." });
@@ -292,6 +299,10 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         let args: Record<string, unknown> = {};
         let broken = false;
         try { args = JSON.parse(call.function.arguments || "{}"); } catch { broken = true; call.function.arguments = "{}"; }
+        if (args.cuisine && cuisineIsAGuess(text, args.cuisine)) {
+          delete args.cuisine;
+          call.function.arguments = JSON.stringify(args);
+        }
         const started = Date.now();
         yield { type: "tool_start", id: call.id, name: call.function.name, args };
         const { ok, result } = broken

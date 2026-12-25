@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { mustLookFirst, saysYes } from "../src/agent";
+import { isClearRequest, mustLookFirst, saysYes } from "../src/agent";
 import { HINDI_WORDS, toEnglish } from "../src/hindi";
 
 test("dish names in Hindi script become the English words on the menu", () => {
@@ -22,6 +22,11 @@ test("every word in every dish name can be written in Hindi", () => {
 test("a Hindi yes is a whole word, and every Hindi no wins", () => {
   for (const yes of ["हाँ", "हां", "जी", "ठीक है", "हाँ जी, ऑर्डर करो"]) assert.ok(saysYes(yes), yes);
   for (const not of ["सब्जी चाहिए", "जीरा राइस", "ठीक नहीं", "ठीक नही", "हाँ रुको", "जी मत करो", "ठीक है, रद्द करो"]) assert.ok(!saysYes(not), not);
+});
+
+test("an order in Hindi is a clear request, and a question isn't", () => {
+  assert.ok(isClearRequest("मसाला डोसा चाहिए"));
+  for (const other of ["क्या चाहिए?", "मुझे नहीं चाहिए", "नमस्ते"]) assert.ok(!isClearRequest(other), other);
 });
 
 test("a question in Hindi about what is in a dish needs a look at the menu", () => {
