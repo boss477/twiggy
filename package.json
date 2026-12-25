@@ -11,7 +11,7 @@
     "typecheck": "tsc",
     "db:local": "tsx scripts/build-seed.ts && wrangler d1 execute twiggy --local --file seed.sql",
     "db:remote": "tsx scripts/build-seed.ts && wrangler d1 execute twiggy --remote --file seed.sql",
-    "test": "tsx --test test/rules.test.ts test/hindi.test.ts test/accounts.test.ts test/mcp.test.ts test/group.test.ts",
+    "test": "tsx --test test/rules.test.ts test/hindi.test.ts test/agent.test.ts test/accounts.test.ts test/mcp.test.ts test/group.test.ts",
     "eval": "tsx scripts/eval.ts",
     "test:rules": "tsx --test test/rules.test.ts test/hindi.test.ts"
   },

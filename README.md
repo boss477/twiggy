@@ -54,13 +54,13 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (72 replies), `nvidia/nemotron-3.5-lightning-30b-a3b` (1 replies) |
 | Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.8 |
-| Latency per reply, median / p95 | 4.2 s / 10.7 s |
-| Tokens per conversation, in / out | 16898 / 190 |
+| Average tool calls per conversation | 2.6 |
+| Latency per reply, median / p95 | 4.2 s / 9.4 s |
+| Tokens per conversation, in / out | 15683 / 175 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -70,13 +70,14 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. The last three runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. The last four runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 
 | What failed | Why | Fix |
 |---|---|---|
 | "सब्जी चाहिए" (I want vegetables) counted as a yes | The check looked for जी (yes) anywhere in the text, and सब्जी contains it | Hindi yes and no must be whole words. Found by reading the code, not by an eval |
+| Genie could say "Your order is placed" when nothing was ordered, and add a dish three times if the model repeated itself | Nothing compared its words with the tools' results. Found with a fake model that misbehaves on purpose, not in a real chat | The claim is removed unless a tool confirmed it, and identical calls are refused |
 | "vegetarian dinner without dairy" found nothing | The model searched for "vegan", which is in no dish name | The server treats "vegan" and "veg" as requirements |
 | "yes" didn't order after a cart edit | The model forgot to preview again, so the safety check refused | Genie's code creates the preview if the model forgets |
 | Invented a ₹150 limit | It copied a number from an example in the prompt | No numbers, and no eval requests, in the prompt's examples |

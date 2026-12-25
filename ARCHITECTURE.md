@@ -87,10 +87,29 @@ These checks make Genie more reliable. They are not the safety layer: allergens,
 
 **2. The test harness** has two levels:
 
-- **Server tests** (`test/`) run on every push, without a model. They cover rules that must never fail, such as three orders sent at once with one confirmation id.
+- **Server tests** (`test/`) run on every push, without a model. They cover rules that must never fail, such as three orders sent at once with one confirmation id. `test/agent.test.ts` runs the real loop with a fake model that lies, repeats itself and invents tools.
 - **Evals** (`scripts/eval.ts`) hold whole conversations with the running app and a real model, then check the cart, the orders and the dataset. Task success and safety violations are counted separately, because a missed order is a nuisance and an allergen is not.
 
 **How they work together:** a failure seen in an eval or in use is reproduced and then fixed in the server if it is a rule, in the harness if the model is forgetful, and in the prompt only if it is a judgement call. The README lists [what the evals changed](README.md#eval-results).
+
+**3. Checked against 12 common ways agents fail.** We went through a public checklist by @SystemsByAkshay and tested the loop with a fake model that misbehaves on purpose. Five of the tests failed at first (marked "new").
+
+| Failure | What happens here |
+|---|---|
+| 1. Goal drift | Every turn starts from the saved profile and the live cart. A message can't change the diet or allergies |
+| 2. Plans built on bad context | The live cart goes into the prompt. A total that doesn't match the cart is sent back once (new) |
+| 3. False completion | "Your order is placed" is removed unless a tool confirmed it in that turn. If the model insists, the code answers instead (new) |
+| 4. Invented tool calls | An unknown tool returns an error. Arguments that aren't valid JSON are refused, not replaced with guesses (new) |
+| 5. Wrong tool, right confidence | A question about ingredients needs a look at the menu. Ordering needs a preview and a clear yes |
+| 6. Unhandled tool errors | Each broken rule has a code and a message that says what to do next |
+| 7. Context overflow | The last 40 messages are kept, and older tool results are shortened |
+| 8. Cascading errors | Preview and order check everything again from the database, so an early mistake can't reach the order |
+| 9. Infinite loops | A repeated identical call is refused, which also stops a dish being added twice (new, two tests). A turn ends after 8 steps |
+| 10. Agents talking past each other | There is only one agent |
+| 11. No verification step | The checks above, plus the bill that the user confirms |
+| 12. An agent where a workflow would do | Browsing, the cart, checkout and tracking work without AI. Only free text goes to Genie |
+
+The limits: the checks on wording are text patterns in English, Hindi and Hinglish, so an unusual sentence can get past them. The order itself can't, because that rule is in the database. We looked at NeMo Guardrails, Guardrails AI and the OpenAI Agents SDK. We use the same idea, a check before and after each tool call, but not the libraries. The first two would add a Python service next to one small Worker.
 
 **Taste:** after three orders, `tasteOf` in `rules.ts` counts the user's favourite cuisine (more than half of their orders) and takes the middle value of their spend and spice. We chose counting over a trained model because there is no data to train on, and a count can be explained and tested. It only changes what Genie suggests first. It can't unlock a dish, and every order still needs a preview and a yes. One limit: a group order counts as the host's own.
 

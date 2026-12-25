@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T16:39:05.428Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T18:47:26.274Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (73 replies) |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (72 replies), `nvidia/nemotron-3.5-lightning-30b-a3b` (1 replies) |
 | Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.8 |
-| Latency per reply, median / p95 | 4.2 s / 10.7 s |
-| Tokens per conversation, in / out | 16898 / 190 |
+| Average tool calls per conversation | 2.6 |
+| Latency per reply, median / p95 | 4.2 s / 9.4 s |
+| Tokens per conversation, in / out | 15683 / 175 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |

@@ -1,0 +1,122 @@
+// Runs Genie's real loop, tools and database rules with a fake model that misbehaves on purpose.
+// The evals show how often a real model does these things. These tests show what happens when it does.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, beforeEach, test } from "node:test";
+import { getPlatformProxy } from "wrangler";
+import { runTurn, saysOrdered, wrongTotal, type GenieEvent } from "../src/agent";
+import { addToCart, trackOrder, viewCart } from "../src/commerce";
+import type { User } from "../src/rules";
+
+type Reply = { text?: string; calls?: [name: string, args: object | string][] };
+const user: User = { id: "u1", email: null, diet: "veg", allergens: [], city: "Bengaluru", address: "Home", lat: 12.968, lng: 77.587, budget: null };
+const env = { LLM_API_KEY: "test", LLM_BASE_URL: "https://model.test/v1", LLM_MODEL: "fake", LLM_PRICE_IN: "0", LLM_PRICE_OUT: "0", BACKUP_MODEL: "none", BACKUP_PRICE_IN: "0", BACKUP_PRICE_OUT: "0" } as any;
+const dishes = JSON.parse(readFileSync("twiggy_genie_v1/dishes.json", "utf8")) as any[];
+const open = new Set((JSON.parse(readFileSync("twiggy_genie_v1/restaurants.json", "utf8")) as any[]).filter((r) => r.city === user.city && r.is_open).map((r) => r.id));
+const dish = dishes.find((d) => open.has(d.restaurant_id) && d.veg_type === "veg" && d.price < 400);
+
+const realFetch = globalThis.fetch;
+let local: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
+let db: D1Database;
+let script: Reply[] = [];
+let asked: any[] = [];
+
+before(async () => {
+  local = await getPlatformProxy({ configPath: "test/wrangler.toml", persist: false }); // a new, empty database in memory
+  db = local.env.DB;
+  const statements = readFileSync("seed.sql", "utf8").split(/;\r?\n/).map((s) => s.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
+  await db.batch(statements.map((sql) => db.prepare(sql)));
+  await db.prepare("INSERT INTO users (id,diet,allergens,city,address,lat,lng,created_at) VALUES ('u1','veg','[]','Bengaluru','Home',12.968,77.587,0)").run();
+  globalThis.fetch = (async (url: any, init: any) => {
+    if (!String(url).startsWith(env.LLM_BASE_URL)) throw new Error("offline");
+    asked.push(JSON.parse(init.body));
+    const { text, calls } = script.length > 1 ? script.shift()! : script[0]; // the last reply repeats for ever
+    const delta = { content: text, tool_calls: calls?.map(([name, args], index) => ({ index, id: `c${asked.length}_${index}`, function: { name, arguments: typeof args === "string" ? args : JSON.stringify(args) } })) };
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+});
+beforeEach(async () => {
+  asked = [];
+  for (const table of ["cart_items", "chat_messages", "order_items", "orders", "confirmations"]) await db.prepare(`DELETE FROM ${table}`).run();
+});
+after(async () => { globalThis.fetch = realFetch; await local.dispose(); });
+
+/** Sends one message, with these replies from the model. Returns what the user ends up seeing. */
+async function genie(message: string, ...replies: Reply[]) {
+  script = replies;
+  const events: GenieEvent[] = [];
+  let said = "";
+  for await (const event of runTurn(env, db, user, message)) {
+    events.push(event);
+    if (event.type === "text") said += event.text;
+    if (event.type === "retract") said = "";
+  }
+  const tools = events.flatMap((e) => (e.type === "tool_end" ? [{ name: e.name, ok: e.ok, result: e.result as any }] : []));
+  return { said, tools };
+}
+const noOrder = () => assert.rejects(trackOrder(db, user), /no such order/);
+
+test("says it ordered when it didn't: the user never sees that", async () => {
+  await addToCart(db, user, { dish_id: dish.id });
+  for (const claim of ["Your order is placed! It arrives in 20 minutes.", "Great, I've placed your order.", "Order ho gaya!", "आपका ऑर्डर हो गया है।"]) {
+    const { said } = await genie("yes", { text: claim });
+    assert.ok(!said.includes(claim), claim);
+    assert.match(said, /not.*ordered|nothing/i);
+  }
+  await noOrder();
+});
+
+test("quotes a wrong total: it is sent back once with the right one", async () => {
+  const { said } = await genie("order it", { calls: [["add_to_cart", { dish_id: dish.id }]] }, { calls: [["preview_order", {}]] }, { text: "Your total is ₹9,999. Say yes to order." }, { text: `Your total is ₹${dish.price}. Say yes to order.` });
+  assert.equal(said, `Your total is ₹${dish.price}. Say yes to order.`);
+});
+
+test("invents a tool: it gets an error and can carry on", async () => {
+  const { said, tools } = await genie("any coupons?", { calls: [["apply_coupon", { code: "FREE" }]] }, { text: "There are no coupons." });
+  assert.equal(tools[0].ok, false);
+  assert.equal(said, "There are no coupons.");
+});
+
+test("sends broken arguments: the tool doesn't run with guessed ones", async () => {
+  const { tools } = await genie("find a dosa", { calls: [["search_restaurants", '{"query":"dos']] }, { text: "Something went wrong." });
+  assert.equal(tools[0].result.error, "INVALID_JSON");
+});
+
+test("adds the same dish twice in one turn: the cart gets one", async () => {
+  await genie("one of those", { calls: [["add_to_cart", { dish_id: dish.id }], ["add_to_cart", { dish_id: dish.id }]] }, { calls: [["add_to_cart", { dish_id: dish.id }]] }, { calls: [["preview_order", {}]] }, { text: "Say yes to order." });
+  assert.equal((await viewCart(db, user)).items[0].quantity, 1);
+});
+
+test("repeats itself for ever: it is told to stop, and the turn ends", async () => {
+  const { said, tools } = await genie("find a dosa", { calls: [["search_restaurants", { query: "dosa" }]] });
+  assert.equal(tools.filter((t) => t.ok).length, 1);
+  assert.ok(asked.length <= 8);
+  assert.match(said, /too many steps/);
+});
+
+test("orders without a clear yes, or in the same turn as the preview: refused", async () => {
+  await addToCart(db, user, { dish_id: dish.id });
+  const first = await genie("what's in my cart?", { calls: [["preview_order", {}]] }, { text: "Say yes to order." });
+  const { confirmation_id } = first.tools[0].result;
+  const second = await genie("is it spicy", { calls: [["place_order", { confirmation_id }]] }, { text: "Shall I order it?" });
+  assert.equal(second.tools[0].result.error, "WAIT_FOR_USER");
+  await noOrder();
+});
+
+test("the normal way still works: a yes orders, and Genie may say so", async () => {
+  await addToCart(db, user, { dish_id: dish.id });
+  const first = await genie("show me the bill", { calls: [["preview_order", {}]] }, { text: `Total is ₹${dish.price}. Say yes to order.` });
+  const second = await genie("yes", { calls: [["place_order", { confirmation_id: first.tools[0].result.confirmation_id }]] }, { text: "Your order is placed." });
+  assert.equal(second.said, "Your order is placed.");
+  assert.equal((await trackOrder(db, user)).total, dish.price);
+  const third = await genie("where is it?", { calls: [["track_order", {}]] }, { text: "Your order is placed and will be prepared soon." });
+  assert.equal(third.said, "Your order is placed and will be prepared soon.");
+});
+
+test("only real claims count as claims", () => {
+  for (const claim of ["Your order has been placed.", "Your Masala Dosa is ordered for ₹272.", "I've ordered it.", "Your order is cancelled.", "Order kar diya hai"]) assert.ok(saysOrdered(claim), claim);
+  for (const fine of ["Say yes to place the order.", "Your order is not placed yet.", "Once your order is placed, it takes 20 minutes.", "No order has been placed.", "Shall I order it?", "Last time you had Pav Bhaji.", "क्या मैं ऑर्डर कर दूं?"]) assert.ok(!saysOrdered(fine), fine);
+  assert.ok(wrongTotal("Total is ₹286.", 858));
+  assert.ok(!wrongTotal("Two at ₹1,429 each. The total is ₹2,858.", 2858));
+  assert.ok(!wrongTotal("It costs ₹286.", 858)); // the price of one dish, not a total
+});

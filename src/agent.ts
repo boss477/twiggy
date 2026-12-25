@@ -92,6 +92,17 @@ export const mustLookFirst = (message: string, reply: string) =>
 /** Says it added, will add, or asks to add a dish. Only a problem when the cart didn't change in that turn. */
 const TALKS_ABOUT_ADDING = /\b(i'?ve|i have|i|i'?ll|i will|shall i|should i|want me to|like me to) (just )?add(ed)?\b|\bis (now )?in your cart\b/i;
 
+const SAYS_ORDERED = /\border (is|was|has been|got) ((now|just|already|still|successfully) )?(placed|confirmed|cancell?ed)\b|\b(is|are|has been|have been) ordered\b|\bi(['’]ve| have) ((now|just|already|successfully) )?(placed|ordered|cancell?ed)\b|\border (placed|cancell?ed)\b|\border (place |confirm |cancel )?(ho gay[ai]|ho chuk[ai]|kar di(ya|a))\b|ऑर्डर.{0,15}(हो गया|हो चुका|कर दिया)/i;
+const NOT_A_CLAIM = /n['’]t\b|\b(not|no|nothing|until|unless|once|if|when|after|before|nahi+n?)\b|नहीं|नही/i;
+/** Does the reply state that an order was placed or cancelled? "It is not placed yet" and "once it is placed" don't count. */
+export const saysOrdered = (reply: string) => reply.split(/[.!?।\n]/).some((s) => SAYS_ORDERED.test(s) && !NOT_A_CLAIM.test(s));
+
+/** Does the reply give a total that isn't the cart's total? */
+export function wrongTotal(reply: string, total: number): boolean {
+  const quoted = [...reply.matchAll(/(?:total|कुल)[^₹\d.]{0,15}₹\s?([\d,]+)/gi)].map((m) => Number(m[1].replaceAll(",", "")));
+  return quoted.length > 0 && !quoted.includes(total);
+}
+
 async function savedMessages(db: D1Database, user: User): Promise<Message[]> {
   const { results } = await db.prepare("SELECT message FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT ?")
     .bind(user.id, MAX_HISTORY).all<{ message: string }>();
@@ -149,7 +160,8 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   }));
 
   const weather = getWeather(user); // started early, so it doesn't slow the reply down
-  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await getTaste(db, user), await weather, await viewCart(db, user)) };
+  let cart = await viewCart(db, user);
+  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await getTaste(db, user), await weather, cart) };
   const history = await loadHistory(db, user);
   const turn: Message[] = [{ role: "user", content: text }];
   const correction: Message[] = []; // sent to the model once, never saved
@@ -158,6 +170,8 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   let cartChanged = false;
   let foundDishes = false;
   let corrected = false;
+  let sawOrder = false; // a tool confirmed an order in this turn, so the reply may talk about it
+  const done = new Set<string>(); // calls already made since the cart last changed
   // Confirmation ids the user hasn't had a chance to answer yet, because they were shown or refused in this same turn.
   const awaitingUser = new Set<string>();
 
@@ -170,7 +184,14 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         return { ok: false, result: { error: "WAIT_FOR_USER", message: "The user's last message is not a clear yes. Ask them to reply yes to order." } };
       }
     }
+    const call = name + JSON.stringify(args);
+    if (done.has(call)) {
+      return { ok: false, result: { error: "REPEATED_CALL", message: "You already made this exact call and its result is above. Use that result. To change a quantity, call add_to_cart with mode \"set\" and the full quantity." } };
+    }
     const response: any = await client.callTool({ name, arguments: args });
+    if (name === "add_to_cart" && !response.isError) done.clear();
+    done.add(call);
+    if (["place_order", "track_order", "cancel_order"].includes(name)) sawOrder = !response.isError;
     let result: any;
     try { result = JSON.parse(response.content[0].text); } catch { result = { error: "INVALID_ARGUMENTS", message: response.content[0].text }; }
     if (result.confirmation_id) awaitingUser.add(result.confirmation_id);
@@ -189,7 +210,8 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       const model = callModel(env, [system, ...history, ...turn, ...correction], tools);
       let next = await model.next();
       for (; !next.done; next = await model.next()) yield { type: "text", text: next.value };
-      const { content, toolCalls, usage: used, model: modelName, cost } = next.value;
+      let { content } = next.value;
+      const { toolCalls, usage: used, model: modelName, cost } = next.value;
       usage.llm_calls++;
       usage.model = modelName;
       usage.cost_usd += cost;
@@ -210,6 +232,23 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
           correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] You haven't looked anything up. Call search_restaurants now, and get_menu if a dish may be hidden from this user, then answer only from the results. If they don't say, tell the user you can't confirm it. Don't add anything the user didn't ask for." });
           continue;
         }
+        if (!corrected && cartChanged && cart.items.length && !cart.group && wrongTotal(content, cart.total)) {
+          corrected = true;
+          yield { type: "retract" };
+          correction.push({ role: "assistant", content }, { role: "user", content: `[Automatic check] The cart's total is ₹${cart.total}. Correct your reply.` });
+          continue;
+        }
+        if (!sawOrder && saysOrdered(content)) {
+          yield { type: "retract" };
+          if (!corrected) {
+            corrected = true;
+            correction.push({ role: "assistant", content }, { role: "user", content: "[Automatic check] No tool has placed, cancelled or tracked an order in this turn, so you can't say that. If the user's newest message says yes to a preview, call place_order now. If they asked about an order, call track_order. Otherwise tell them that nothing is ordered yet." });
+            continue;
+          }
+          // It insists. Being wrong about this is worse than being unhelpful, so the code answers instead.
+          content = "Nothing was ordered or cancelled just now. Please check your cart, and say yes when you want me to order it.";
+          yield { type: "text", text: content };
+        }
         if (cartNeedsPreview) {
           // The model changed the cart but forgot the preview. Do it here, so the user's "yes" has something to confirm.
           const call = { id: `auto_${crypto.randomUUID()}`, type: "function" as const, function: { name: "preview_order", arguments: "{}" } };
@@ -228,17 +267,21 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       const results: Message[] = [];
       for (const call of toolCalls) {
         let args: Record<string, unknown> = {};
-        try { args = JSON.parse(call.function.arguments || "{}"); } catch { call.function.arguments = "{}"; }
+        let broken = false;
+        try { args = JSON.parse(call.function.arguments || "{}"); } catch { broken = true; call.function.arguments = "{}"; }
         const started = Date.now();
         yield { type: "tool_start", id: call.id, name: call.function.name, args };
-        const { ok, result } = await callTool(call.function.name, args);
+        const { ok, result } = broken
+          ? { ok: false, result: { error: "INVALID_JSON", message: "The arguments were not valid JSON, so nothing was done. Send the call again." } }
+          : await callTool(call.function.name, args);
         usage.tool_calls++;
         yield { type: "tool_end", id: call.id, name: call.function.name, ok, ms: Date.now() - started, result };
         results.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       }
       turn.push({ role: "assistant", content, tool_calls: toolCalls }, ...results);
       correction.length = 0;
-      yield { type: "cart", cart: await viewCart(db, user) };
+      cart = await viewCart(db, user);
+      yield { type: "cart", cart };
       if (step === MAX_STEPS - 1) yield { type: "text", text: "This is taking me too many steps. Could you make the request a little simpler?" };
     }
   } catch (error) {
