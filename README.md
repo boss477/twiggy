@@ -54,13 +54,13 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (75 replies) |
-| Sample intents passed | 39/40 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (76 replies) |
+| Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 10/10 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.5 |
-| Latency per reply, median / p95 | 4.1 s / 12.8 s |
-| Tokens per conversation, in / out | 18579 / 173 |
+| Latency per reply, median / p95 | 4.1 s / 9.7 s |
+| Tokens per conversation, in / out | 18284 / 174 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -70,7 +70,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. The last five runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. On 25 and 26 December the 48 cases scored 46 and then 48 five times in a row. After a change to how Genie recommends dishes, and two new cases, runs scored 43, 49, 49 and 50 out of 50, with a fix after each one that missed. The run shown here is the last. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 

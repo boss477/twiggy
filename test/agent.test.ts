@@ -93,7 +93,7 @@ test("a request with a limit gets one dish and a bill, not a list", async () => 
 });
 
 test("dodges a clear request twice, first without searching and then with a list: it still ends with a bill", async () => {
-  await genie("jain food, gluten free", { text: "I'll look for that. What would you like?" }, { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, { text: "Would you like Idli Sambar or Masala Dosa?" }, { calls: [["add_to_cart", { dish_id: dish.id }], ["preview_order", {}]] }, { text: "Say yes to order." });
+  await genie("jain food, gluten free", { text: "I'll look for that. What would you like?" }, { calls: [["search_restaurants", { cuisine: "South Indian" }]] }, { text: "I have some options. Would you like me to order something for you?" }, { calls: [["add_to_cart", { dish_id: dish.id }], ["preview_order", {}]] }, { text: "Say yes to order." });
   assert.equal((await viewCart(db, user)).items.length, 1);
 });
 

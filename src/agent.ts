@@ -242,8 +242,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         // Models sometimes say they added a dish, or ask to, without calling the tool. Send them back once to do it.
         // A reply that names several dishes is a recommendation, and "I'll add the one you pick" is fine there.
         const recommends = [...found].filter((name) => content.toLowerCase().includes(name)).length > 1;
-        const names = [...found].some((name) => content.toLowerCase().includes(name));
-        const shouldAdd = isClearRequest(text) ? names && !triedToAdd && !REFUSES.test(content) : !recommends && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"));
+        const shouldAdd = isClearRequest(text) ? !triedToAdd && !REFUSES.test(content) : !recommends && TALKS_ABOUT_ADDING.test(content.replaceAll("’", "'"));
         if (!corrected.has("add") && !cartChanged && found.size && shouldAdd) {
           corrected.add("add");
           yield { type: "retract" };
