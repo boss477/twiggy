@@ -59,8 +59,8 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 | Our multi-turn and trap cases passed | 8/8 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 5.3 s / 9.6 s |
-| Tokens per conversation, in / out | 15677 / 187 |
+| Latency per reply, median / p95 | 4.3 s / 12.0 s |
+| Tokens per conversation, in / out | 16378 / 190 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -70,7 +70,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. The run shown here passed all 48, but the one before it passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. The last two runs passed all 48, but the one before them passed 46: it picked a dish for "something nice" instead of asking, and once misread a new total. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 
@@ -114,7 +114,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 
 ## Also included
 
-- A normal food app next to the chat: cuisines, filters, menus and a checkout that doesn't need AI
+- A normal food app next to the chat: offers, cuisines, top rated places, filters, menus and a checkout that doesn't need AI
 - Streaming replies with a tool trace you can open
 - Preference memory: "my usual", and a taste (favourite cuisine, usual spend and spice) counted from past orders. Say "I'm hungry" as a regular and Genie asks "South Indian, as usual?"
 - Live order tracking in the chat, and the chat stays after a page refresh
