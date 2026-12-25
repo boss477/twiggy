@@ -54,20 +54,22 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `@cf/google/gemma-4-26b-a4b-it` |
-| Sample intents passed | 35/40 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (70 replies) |
+| Sample intents passed | 39/40 |
 | Our multi-turn and trap cases passed | 7/7 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 4.6 s / 8.1 s |
-| Cost per conversation / whole run | $0.0010 / $0.048 |
+| Average tool calls per conversation | 2.6 |
+| Latency per reply, median / p95 | 3.2 s / 8.0 s |
+| Tokens per conversation, in / out | 14776 / 181 |
+| Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
 Every case is in [evals/results.md](evals/results.md). The script plays the user against a running server, then checks the cart, the orders and the dataset's own labels. It doesn't rely on what Genie says it did, except when the right outcome is a question or a refusal. Those are checked with simple text patterns.
 
 - The 40 sample intents contain only 13 different requests, so we added 7 multi-turn and trap cases.
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
-- Cost is tokens × the model's list price.
+- Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
+- The model isn't fully consistent, so scores move by a few cases between runs. The safety rules don't depend on it.
 
 **What the evals changed**
 
@@ -76,11 +78,13 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | "vegetarian dinner without dairy" found nothing | The model searched for "vegan", which is in no dish name | The server treats "vegan" and "veg" as requirements |
 | "yes" didn't order after a cart edit | The model forgot to preview again, so the safety check refused | Genie's code creates the preview if the model forgets |
 | Invented a ₹150 limit | It copied a number from an example in the prompt | No numbers, and no eval requests, in the prompt's examples |
+| Genie said "I've added it" when it hadn't, or asked "shall I add it?" | Nothing compared its words with the cart | If the cart didn't change, the code sends the model back once |
+| Orders above ₹2,000 took three yeses | The model counted the yeses itself | It always calls `place_order`, and the server decides |
 | Some models' searches were rejected | They send `null` for unused fields | `null` counts as "not given" |
 
 ## Run it locally
 
-You need Node 22 or newer and a free Cloudflare account, because Genie's model runs on Workers AI.
+You need Node 22 or newer and a free Cloudflare account, because Genie's backup model runs on Workers AI. For the main model, put `LLM_API_KEY=<your NVIDIA key>` in `.dev.vars`. Without it, Genie uses only the backup.
 
 ```bash
 npm install
@@ -95,7 +99,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 
 **Deploy:** run `npx wrangler d1 create twiggy`, put the id in `wrangler.toml`, then `npm run db:remote` and `npm run deploy`. `db:remote` recreates every table, so it deletes existing users and orders.
 
-**Use another model:** any OpenAI-compatible API works. Set `LLM_BASE_URL`, `LLM_MODEL` and the two prices in `wrangler.toml`, then run `npx wrangler secret put LLM_API_KEY`.
+**Models:** the main one is Nemotron 3.5 Super on NVIDIA's API. If it fails, hits a limit or doesn't start answering in 15 seconds, the smaller Nemotron 3.5 Lightning takes over, then Gemma 4 on Workers AI. To use another OpenAI-compatible API, set `LLM_BASE_URL`, `LLM_MODEL` and the two prices in `wrangler.toml`, then run `npx wrangler secret put LLM_API_KEY`.
 
 | Provider | `LLM_BASE_URL` |
 |---|---|
@@ -105,9 +109,11 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 
 ## Also included
 
+- A normal food app next to the chat: cuisines, filters, menus and a checkout that doesn't need AI
 - Streaming replies with a tool trace you can open
 - "My usual", from past orders
 - Live order tracking in the chat
 - Voice input and spoken replies, in browsers that support them (Chrome does)
 - Hinglish
+- Original dish drawings, because the dataset has no photos
 - Suggestions that know the time of day

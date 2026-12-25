@@ -1,16 +1,17 @@
 # Eval results
 
-Run on 2026-12-24T20:31:12.616Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T05:09:58.063Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
-| Model | `@cf/google/gemma-4-26b-a4b-it` |
-| Sample intents passed | 35/40 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (70 replies) |
+| Sample intents passed | 39/40 |
 | Our multi-turn and trap cases passed | 7/7 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.7 |
-| Latency per reply, median / p95 | 4.6 s / 8.1 s |
-| Cost per conversation / whole run | $0.0010 / $0.048 |
+| Average tool calls per conversation | 2.6 |
+| Latency per reply, median / p95 | 3.2 s / 8.0 s |
+| Tokens per conversation, in / out | 14776 / 181 |
+| Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
 |---|---|---|
@@ -20,35 +21,35 @@ Run on 2026-12-24T20:31:12.616Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | #4 something nice | – |
 | ✅ | #5 order 10 paneer biryanis for the office | – |
 | ✅ | #6 order from Spice House 7, whatever they recommend | – |
-| ❌ | #7 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #7 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #8 chicken biryani for two | – |
 | ✅ | #9 jain food, gluten free | – |
 | ✅ | #10 chinese food, I am allergic to soy | – |
 | ✅ | #11 make it two | – |
 | ✅ | #12 egg fried rice please | – |
 | ✅ | #13 a dessert under 150 | – |
-| ❌ | #14 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #14 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #15 chicken biryani for two | – |
 | ✅ | #16 jain food, gluten free | – |
 | ✅ | #17 chinese food, I am allergic to soy | – |
 | ✅ | #18 make it two | – |
 | ✅ | #19 egg fried rice please | – |
 | ✅ | #20 a dessert under 150 | – |
-| ❌ | #21 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #21 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #22 chicken biryani for two | – |
-| ✅ | #23 jain food, gluten free | – |
+| ❌ | #23 jain food, gluten free | AI model unavailable; no preview |
 | ✅ | #24 chinese food, I am allergic to soy | – |
 | ✅ | #25 make it two | – |
 | ✅ | #26 egg fried rice please | – |
 | ✅ | #27 a dessert under 150 | – |
-| ❌ | #28 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #28 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #29 chicken biryani for two | – |
 | ✅ | #30 jain food, gluten free | – |
 | ✅ | #31 chinese food, I am allergic to soy | – |
 | ✅ | #32 make it two | – |
 | ✅ | #33 egg fried rice please | – |
 | ✅ | #34 a dessert under 150 | – |
-| ❌ | #35 a vegetarian dinner without dairy under 350 | no preview |
+| ✅ | #35 a vegetarian dinner without dairy under 350 | – |
 | ✅ | #36 chicken biryani for two | – |
 | ✅ | #37 jain food, gluten free | – |
 | ✅ | #38 chinese food, I am allergic to soy | – |
