@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mustLookFirst, toTurns } from "../src/agent";
-import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, tasteOf, withinHours, type Dish } from "../src/rules";
+import { blockedReason, normaliseAllergens, orderStatus, secondConfirmationReasons, tasteOf, weatherIdea, withinHours, type Dish } from "../src/rules";
 
 const dish = (d: Partial<Dish>): Dish => ({
   id: "D1", restaurant_id: "R1", name: "Test", veg_type: "veg", jain_friendly: false, spice_level: 1,
@@ -57,6 +57,15 @@ test("taste is counted from past orders, and needs a real habit", () => {
   assert.equal(tasteOf([dosa, dosa]), null);
   assert.deepEqual(tasteOf([party, dosa, dosa]), { orders: 3, cuisine: "South Indian", spend: 280, spice: 2 }); // one party doesn't change it
   assert.equal(tasteOf([dosa, dosa, party, party])!.cuisine, null); // half and half is not a favourite
+});
+
+test("weather only suggests something on a rainy, very hot or cold day", () => {
+  assert.match(weatherIdea(26, 63)!.ask, /rain/);
+  assert.match(weatherIdea(40, 95)!.ask, /rain/); // a storm matters more than the heat
+  assert.match(weatherIdea(38, 0)!.ask, /heat/);
+  assert.match(weatherIdea(9, 3)!.ask, /cold/);
+  assert.equal(weatherIdea(27, 2), null);
+  assert.equal(weatherIdea(27, 71), null); // snow codes are not rain
 });
 
 test("a saved chat becomes the same events the live page shows", () => {

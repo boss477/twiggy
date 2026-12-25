@@ -80,6 +80,17 @@ export function tasteOf(orders: PastOrder[]): Taste | null {
   };
 }
 
+// ---------- Weather ----------
+
+/** What the weather suggests, or null on an ordinary day. `code` is the WMO weather code: 51-67 and 80-82 are rain, 95-99 storms. */
+export function weatherIdea(feelsLike: number, code: number): { now: string; ask: string } | null {
+  const degrees = `feels like ${Math.round(feelsLike)}°C`;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return { now: `raining, ${degrees}`, ask: "Something hot and spicy for this rain" };
+  if (feelsLike >= 35) return { now: `very hot, ${degrees}`, ask: "Something light for this heat" };
+  if (feelsLike <= 15) return { now: `cold, ${degrees}`, ask: "Something warm and spicy for this cold" };
+  return null;
+}
+
 // ---------- Distance, ETA and opening hours ----------
 
 export const CITIES: Record<string, { lat: number; lng: number }> = {

@@ -6,6 +6,7 @@ import { getTaste, recentOrders, viewCart } from "./commerce";
 import { callModel, type LlmEnv, type Message } from "./llm";
 import { createMcpServer } from "./mcp";
 import type { Taste, User } from "./rules";
+import { getWeather } from "./weather";
 
 export type { LlmEnv };
 export type GenieEvent =
@@ -36,13 +37,18 @@ function tasteNote(taste: Taste | null): string {
     "Say that it is their usual kind of food only if it is from their favourite cuisine. If they name another cuisine or dish, ignore their taste and don't mention it.";
 }
 
-function systemPrompt(user: User, usual: { restaurant: string; items: string }[], taste: Taste | null, cart: Cart): string {
+function weatherNote(weather: Awaited<ReturnType<typeof getWeather>>): string {
+  if (!weather) return "";
+  return `\nWeather in their city: ${weather.now}. Use it only if they mention the weather, or to choose between dishes that fit equally well. It never replaces asking a question and never overrides what they said or their taste.`;
+}
+
+function systemPrompt(user: User, usual: { restaurant: string; items: string }[], taste: Taste | null, weather: Awaited<ReturnType<typeof getWeather>>, cart: Cart): string {
   const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
   return `You are Genie, the ordering assistant inside Twiggy, a food delivery app in India. It is ${time}.
 
 THE USER (already saved, never ask for it again)
 Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. City: ${user.city}. Budget: ${user.budget ? `₹${user.budget}` : "not set"}.
-Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.${tasteNote(taste)}
+Past orders, newest first: ${usual.length ? usual.map((o) => `${o.items} from ${o.restaurant}`).join("; ") : "none"}.${tasteNote(taste)}${weatherNote(weather)}
 Cart when this message arrived: ${cart.items.length ? `${cart.items.map((i) => `${i.quantity} x ${i.name}${i.person ? ` (for ${i.person})` : ""}`).join(", ")} from ${cart.restaurant?.name}, total ₹${cart.total}` : "empty"}. The user can also change it on the page, so this line is right and older messages may be out of date.${groupNote(cart)}
 
 ASK OR ACT
@@ -138,7 +144,8 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema },
   }));
 
-  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await getTaste(db, user), await viewCart(db, user)) };
+  const weather = getWeather(user); // started early, so it doesn't slow the reply down
+  const system: Message = { role: "system", content: systemPrompt(user, await recentOrders(db, user), await getTaste(db, user), await weather, await viewCart(db, user)) };
   const history = await loadHistory(db, user);
   const turn: Message[] = [{ role: "user", content: text }];
   const correction: Message[] = []; // sent to the model once, never saved

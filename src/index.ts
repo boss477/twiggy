@@ -9,6 +9,7 @@ import * as commerce from "./commerce";
 import * as group from "./group";
 import { handleMcp } from "./mcp";
 import { RuleError, type User } from "./rules";
+import { getWeather } from "./weather";
 
 type Bindings = LlmEnv & { DB: D1Database; CHAT_LIMIT: RateLimit; RUNNER: DurableObjectNamespace<Runner>; IN_RUNNER?: true };
 type Env = { Bindings: Bindings; Variables: { user: User } };
@@ -68,6 +69,7 @@ app.post("/mcp", (c) => handleMcp(c.req.raw, c.env.DB, c.get("user")));
 app.all("/mcp", (c) => c.json({ error: "METHOD_NOT_ALLOWED", message: "Use POST." }, 405, { Allow: "POST" }));
 
 app.get("/api/profile", async (c) => c.json({ ...c.get("user"), taste: await commerce.getTaste(c.env.DB, c.get("user")) }));
+app.get("/api/weather", async (c) => c.json({ weather: await getWeather(c.get("user")) }));
 app.put("/api/profile", async (c) => {
   await auth.updateProfile(c.env.DB, c.get("user"), await body(c, auth.profileSchema));
   return c.json({ ok: true });

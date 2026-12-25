@@ -173,10 +173,15 @@ document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click"
 // ---------- Chat ----------
 
 const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Light lunch for two", "Kuch meetha mangwa do, 200 ke andar", "My usual"];
+const starter = (text) => el("button", { textContent: text, onclick: () => send(text) });
 function showStarters() {
   $("#log").replaceChildren(el("section", { className: "starters" },
     el("h2", { textContent: "Tell Genie what you feel like" }),
-    el("div", {}, ...STARTERS.map((text) => el("button", { textContent: text, onclick: () => send(text) })))));
+    el("div", {}, ...STARTERS.map(starter))));
+  // Added when it arrives. On an ordinary day, or if the weather service is down, nothing is added.
+  json("/api/weather").then(({ weather }) => {
+    if (weather) $(".starters div")?.prepend(starter(weather.ask));
+  }).catch(() => {});
 }
 
 function describeTool(name, args, result) {
