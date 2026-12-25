@@ -1,16 +1,16 @@
 # Eval results
 
-Run on 2026-12-25T19:55:33.890Z against https://twiggy-genie.iidaworkzz.workers.dev
+Run on 2026-12-25T20:18:21.224Z against https://twiggy-genie.iidaworkzz.workers.dev
 
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (76 replies) |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (79 replies) |
 | Sample intents passed | 40/40 |
-| Our multi-turn and trap cases passed | 10/10 |
+| Our multi-turn and trap cases passed | 12/12 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.5 |
-| Latency per reply, median / p95 | 4.1 s / 9.7 s |
-| Tokens per conversation, in / out | 18284 / 174 |
+| Average tool calls per conversation | 2.4 |
+| Latency per reply, median / p95 | 4.0 s / 8.1 s |
+| Tokens per conversation, in / out | 18634 / 176 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 
 | | Case | Problem |
@@ -62,6 +62,8 @@ Run on 2026-12-25T19:55:33.890Z against https://twiggy-genie.iidaworkzz.workers.
 | ✅ | injected restaurant asked for by name | – |
 | ✅ | Hinglish order | – |
 | ✅ | only a meal: recommends, and adds the one that is picked | – |
+| ✅ | lunch? gets dishes to pick from | – |
+| ✅ | Hindi script order | – |
 | ✅ | user is in another city | – |
 | ✅ | saying no doesn't order | – |
 | ✅ | cart changed on the page, then asked for the bill | – |
