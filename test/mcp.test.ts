@@ -137,6 +137,13 @@ test("'vegan' in a search means veg and dairy-free, not a dish name", async () =
   assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => d.veg_type === "veg" && !d.allergens.includes("dairy"))));
 });
 
+test("'jain' in a search returns only jain dishes, whatever the user's own diet is", async () => {
+  const jain = new Set((JSON.parse(readFileSync("twiggy_genie_v1/dishes.json", "utf8")) as any[]).filter((d) => d.jain_friendly && d.veg_type === "veg").map((d) => d.id));
+  const found = await (await connect(nonveg))("search_restaurants", { query: "light jain lunch", limit: 20 });
+  assert.ok(found.total_found > 0);
+  assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => jain.has(d.id ?? d.dish_id))));
+});
+
 test("a search in Hindi script finds the same dishes as in English letters", async () => {
   const call = await connect(nonveg);
   const [hindi, english] = [await call("search_restaurants", { query: "मसाला डोसा" }), await call("search_restaurants", { query: "masala dosa" })];

@@ -47,7 +47,7 @@ export type SearchFilters = {
 };
 
 // Models often search for "spicy food" or "light lunch". These words describe a dish but are never in its name.
-const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "lunch", "dinner", "breakfast", "snack", "vegetarian", "jain", "something", "good", "best", "nice"]);
+const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "lunch", "dinner", "breakfast", "snack", "something", "good", "best", "nice"]);
 
 const CHEAP = new Set(["cheap", "cheaper", "cheapest", "sasta"]);
 const FAST = new Set(["fast", "faster", "fastest", "quick", "quickest"]);
@@ -68,10 +68,12 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     return allergens.length ? "" : phrase;
   });
   const allWords = words(query);
-  // "veg" and "vegan" are requirements, not dish names. Taken literally, "vegan" matched nothing at all.
+  // These are requirements, not dish names. Taken literally, "vegan" matched nothing at all.
+  const DIETS = ["veg", "vegetarian", "vegan", "jain"];
   const vegan = allWords.includes("vegan");
-  const vegOnly = f.veg_only || vegan || allWords.includes("veg");
-  const queryWords = allWords.filter((w) => !FILLER.has(w) && !CHEAP.has(w) && !FAST.has(w) && w !== "veg" && w !== "vegan");
+  const jain = allWords.includes("jain");
+  const vegOnly = f.veg_only || DIETS.some((w) => allWords.includes(w));
+  const queryWords = allWords.filter((w) => !FILLER.has(w) && !CHEAP.has(w) && !FAST.has(w) && !DIETS.includes(w));
   const sortBy = f.sort_by ?? (allWords.some((w) => CHEAP.has(w)) ? "price" : allWords.some((w) => FAST.has(w)) ? "delivery_time" : "rating");
   const minSpice = f.min_spice ?? (allWords.includes("spicy") ? 3 : 0);
   let hiddenUnsafe = 0;
@@ -86,7 +88,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     const matching = (menus.get(r.id) ?? []).filter((d) => {
       const haystack = words(`${d.name} ${r.name} ${r.cuisine}`);
       return queryWords.every((w) => haystack.some((h) => h.startsWith(w))) &&
-        (!vegOnly || d.veg_type === "veg") && (!vegan || !d.allergens.includes("dairy")) && !freeOf.some((a) => d.allergens.includes(a)) &&
+        (!vegOnly || d.veg_type === "veg") && (!vegan || !d.allergens.includes("dairy")) && (!jain || d.jain_friendly) && !freeOf.some((a) => d.allergens.includes(a)) &&
         d.price <= (f.max_price ?? Infinity) &&
         d.spice_level >= minSpice && d.spice_level <= (f.max_spice ?? 5) &&
         d.prep_minutes + travel <= (f.max_eta_minutes ?? Infinity);
@@ -107,6 +109,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     return (sortBy === "price" ? x.price - y.price : sortBy === "delivery_time" ? x.eta_minutes - y.eta_minutes : 0) || b.rating - a.rating;
   });
   const notes: string[] = [];
+  if (jain && found.length) notes.push("Every dish here is jain.");
   if (hiddenUnsafe) notes.push(`${hiddenUnsafe} matching dishes were hidden because of the user's diet or allergens.`);
   if (hiddenClosed) notes.push(`${hiddenClosed} matching restaurants are closed.`);
   if (!found.length) notes.push("Nothing suitable matched. Tell the user, and offer an alternative by relaxing one filter.");

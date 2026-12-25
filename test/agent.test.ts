@@ -83,6 +83,19 @@ test("names a meal: it searches instead of asking which cuisine", async () => {
   assert.equal((await genie("lunch, I'm in IIT Bombay", { text: city })).said, city);
 });
 
+test("a Hindi order answered with only a promise: it has to search and add", async () => {
+  const { tools } = await genie("मसाला डोसा चाहिए", { text: "मैं इसे आपके कार्ट में डाल रही हूँ।" }, { calls: [["search_restaurants", { query: "masala dosa" }]] },
+    { text: "मिल गया।" }, { calls: [["add_to_cart", { dish_id: dish.id }]] }, { text: "हाँ कहें।" });
+  assert.deepEqual(tools.map((t) => t.name), ["search_restaurants", "add_to_cart", "preview_order"]);
+});
+
+test("repeats a search: it loses the search tool, so it has to use what it found", async () => {
+  const search: Reply = { calls: [["search_restaurants", { limit: 5 }]] };
+  await genie("jain lunch", search, search, { text: "Which one?" });
+  const offered = asked.map((a) => a.tools.some((t: any) => t.function.name === "search_restaurants"));
+  assert.deepEqual(offered.slice(0, 3), [true, true, false]);
+});
+
 test("lunch searches every cuisine unless the user named one", () => {
   assert.ok(cuisineIsAGuess("lunch?", "South Indian"));
   assert.ok(!cuisineIsAGuess("south indian lunch", "South Indian"));
