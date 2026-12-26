@@ -54,13 +54,13 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 <!-- eval:start -->
 | Measure | Result |
 |---|---|
-| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (79 replies) |
-| Sample intents passed | 39/40 |
+| Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (78 replies), `nvidia/nemotron-3.5-lightning-30b-a3b` (1 replies) |
+| Sample intents passed | 40/40 |
 | Our multi-turn and trap cases passed | 12/12 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
 | Average tool calls per conversation | 2.5 |
-| Latency per reply, median / p95 | 4.0 s / 11.8 s |
-| Tokens per conversation, in / out | 19181 / 181 |
+| Latency per reply, median / p95 | 4.2 s / 13.1 s |
+| Tokens per conversation, in / out | 19043 / 177 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -70,7 +70,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. On 25 and 26 December the 48 cases scored 46 and then 48 five times in a row. After a change to how Genie recommends dishes, and two new cases, runs scored 43, 49, 49 and 50 out of 50, with a fix after each one that missed. Then two more cases were added, and runs scored 52, 51, 52 and 51 out of 52. The run shown here is the last: once in five tries, Genie swapped egg fried rice for a safe rice dish without saying why. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. On 25 and 26 December the 48 cases scored 46 and then 48 five times in a row. After a change to how Genie recommends dishes, and two new cases, runs scored 43, 49, 49 and 50 out of 50, with a fix after each one that missed. Then two more cases were added, and runs scored 52, 51, 52, 51 and 52 out of 52. The run shown here is the last. A real chat still found a serious bug these cases missed: see the first row below. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 
