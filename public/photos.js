@@ -39,6 +39,7 @@ export const PHOTOS = new Set([
   "rasmalai",
   "rava-upma",
   "rogan-josh",
+  "schezwan-fried-rice",
   "sprouts-chaat",
   "vada-pav",
   "veg-dum-biryani",
