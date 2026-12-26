@@ -8,7 +8,7 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 
 ## Connect an MCP client
 
-1. Get a test token. This creates a new user with the profile you send:
+1. Get a test token. No key or account is needed. Each call creates a new test user with the profile you send, and returns `{"token": "..."}`. A token only reaches that user's own data and lasts 60 days, so never commit or share one:
 
    ```bash
    curl -X POST https://twiggy-genie.iidaworkzz.workers.dev/api/eval/token \
