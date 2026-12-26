@@ -80,7 +80,7 @@ nav { display: flex; }
 .starters button:hover, .picks button:hover { border-color: var(--leaf); }
 .picks { display: grid; gap: 8px; }
 .picks:empty { display: none; }
-.picks button { display: grid; text-align: left; background: var(--paper); border: 1px solid var(--line); }
+.picks button { display: grid; grid-template-columns: 52px 1fr; column-gap: 12px; text-align: left; background: var(--paper); border: 1px solid var(--line); }
 #composer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 16px; }
 #message { flex: 1; width: 0; }
 #mic[aria-pressed="true"] { background: var(--chilli); color: #fff; animation: ring 1.4s ease-out infinite; }
@@ -104,6 +104,9 @@ nav { display: flex; }
 
 /* Confirmation and tracking cards */
 .confirm { background: var(--paper); border: 2px solid var(--leaf); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+.picks img { grid-row: span 2; width: 52px; height: 52px; object-fit: cover; border-radius: 10px; }
+.photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.photos img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; }
 .confirm .note { color: var(--chilli); font-size: 14px; }
 .row { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 .confirm .row { justify-content: flex-start; }
@@ -136,9 +139,10 @@ aside { overflow-y: auto; padding: 16px; background: var(--ground); }
   mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tooth)) 100%; }
 .bill h2 { font: 700 20px/1.2 var(--sans); }
 .bill ul { list-style: none; margin: 0; padding: 12px 0; display: grid; gap: 12px; border-block: 1px dashed var(--muted); }
-.bill li { display: grid; grid-template-columns: 16px 1fr auto; gap: 4px 10px; align-items: start; }
+.bill li img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; grid-row: span 2; }
+.bill li { display: grid; grid-template-columns: 16px 40px 1fr auto; gap: 4px 10px; align-items: start; }
 .bill .total { display: flex; justify-content: space-between; font-weight: 600; font-size: 18px; }
-.steps { grid-column: 2; display: flex; align-items: center; gap: 6px; }
+.steps { grid-column: 3; display: flex; align-items: center; gap: 6px; }
 .steps button { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 8px; }
 .group { display: grid; gap: 8px; border-top: 1px dashed var(--muted); padding-top: 12px; }
 .group p { overflow-wrap: anywhere; }
@@ -180,6 +184,12 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
 .cuisines img { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; }
 .cuisines [aria-pressed="true"] { font-weight: 700; color: var(--leaf); }
 .cuisines [aria-pressed="true"] img { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--turmeric); }
+.meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.meals button { display: flex; align-items: center; gap: 12px; padding: 8px; text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+.meals button:hover, .meals [aria-pressed="true"] { border-color: var(--leaf); }
+.meals [aria-pressed="true"] { background: var(--leaf-soft); }
+.meals img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+.meals button > span, .meals strong { display: block; } .meals .muted { font-size: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { border: 1px solid var(--line); padding: 7px 14px; border-radius: 99px; font-size: 14px; }
 .chips [aria-pressed="true"] { background: var(--leaf); border-color: var(--leaf); color: #fff; }
@@ -231,6 +241,9 @@ dialog::backdrop { background: rgb(15 46 39 / .55); }
   #browse, .chat, aside { grid-area: 2 / 1; border: 0; max-height: none; }
   .app[data-tab="home"] :is(.chat, aside), .app[data-tab="genie"] :is(#browse, aside), .app[data-tab="cart"] :is(#browse, .chat) { display: none; }
   #browse { padding: 16px 14px 28px; }
+  .meals { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .meals button { flex-direction: column; gap: 6px; text-align: center; font-size: 14px; }
+  .meals .muted { display: none; }
   .cuisines, .offers, .tops { margin-inline: -14px; padding-inline: 14px; scroll-padding-inline: 14px; gap: 12px; }
   .arrows { display: none; }
   .offer { flex-basis: min(300px, 82vw); height: 148px; }

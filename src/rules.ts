@@ -49,6 +49,15 @@ export function blockedReason(user: Pick<User, "diet" | "allergens">, dish: Dish
 
 // ---------- Spending ----------
 
+/** Which dishes suit a meal, by name. The menu data has no meal times. */
+const BREAKFAST = /idli|dosa|medu vada|upma|paratha/i;
+export const MEALS: Record<string, RegExp> = {
+  breakfast: BREAKFAST,
+  nashta: BREAKFAST,
+  lunch: /thali|rice|biryani|khichdi|curry|dal makhani|kadai|butter (chicken|masala)|rogan josh|crab masala|chettinad|bhature|noodles|salad|bowl/i,
+  dinner: /biryani|rice|thali|khichdi|curry|dal makhani|kadai|butter (chicken|masala)|rogan josh|crab masala|chettinad|noodles|kung pao|paratha|kathi roll|bowl/i,
+};
+
 export const HIGH_VALUE_LIMIT = 2000;
 
 /** Reasons an order needs a second, explicit yes. Empty means one confirmation is enough. */

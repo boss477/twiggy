@@ -1,5 +1,5 @@
 // The food-app side of the page: cuisines, filters, restaurant cards, menus and a normal checkout. No AI involved.
-import { CUISINE_NAMES, cuisineArt, dishArt } from "./art.js";
+import { CUISINE_NAMES, cuisineArt, dishArt, orderPhotos } from "./art.js";
 import { $, el, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel } from "./group.js";
 
@@ -7,6 +7,8 @@ const QUICK = [["Under 30 min", "max_eta_minutes", 30], ["Rated 4+", "min_rating
 // An offer is one of the quick filters shown as a banner, so what it promises is always true: [filter, headline, dish in the picture, colour].
 const OFFERS = [["max_price", "Good food under ₹200", "Pav Bhaji", "chilli"], ["max_eta_minutes", "At your door in 30 minutes", "Masala Dosa", "turmeric"],
   ["min_rating", "Only places rated 4 and up", "Kadai Paneer", "leaf"], ["min_spice", "Turn up the heat", "Chilli Paneer", "plum"]];
+// A meal is a search for that word. The server knows which dishes suit it: [word, examples, dish in the picture].
+const MEALS = [["breakfast", "Idli, dosa, paratha", "Idli Sambar"], ["lunch", "Thali, rice, curry", "Jeera Rice"], ["dinner", "Biryani, noodles, curry", "Paneer Biryani"]];
 const filters = { cuisine: null, query: "", quick: new Set() };
 let openMenuId = null;
 let onCart = () => {};
@@ -55,6 +57,13 @@ export async function showHome() {
   const top = el("div", { className: "top" });
   keepFocus($("#browse"), () => $("#browse").replaceChildren(
     everything ? rail("Best offers for you", "offers", OFFERS.map(offer)) : "",
+    el("div", { className: "meals" }, ...MEALS.map(([meal, examples, dish]) => {
+      const chosen = filters.query.toLowerCase() === meal;
+      const button = el("button", { onclick: toggle(() => { filters.query = $("#query").value = chosen ? "" : meal; }) }, dishArt(dish),
+        el("span", {}, el("strong", { textContent: meal[0].toUpperCase() + meal.slice(1) }), el("span", { className: "muted", textContent: examples })));
+      button.setAttribute("aria-pressed", chosen);
+      return button;
+    })),
     rail("What's on your mind?", "cuisines", CUISINE_NAMES.map((name) => {
       const button = el("button", { onclick: toggle(() => { filters.cuisine = filters.cuisine === name ? null : name; }) }, cuisineArt(name), el("span", { textContent: name }));
       button.setAttribute("aria-pressed", filters.cuisine === name);
@@ -176,7 +185,7 @@ export async function checkout() {
       } else note.textContent = error.message;
     }
   };
-  dialog.replaceChildren(el("form", { method: "dialog" }, el("h2", { textContent: "Check your order" }),
+  dialog.replaceChildren(el("form", { method: "dialog" }, el("h2", { textContent: "Check your order" }), orderPhotos(preview.items),
     el("p", { textContent: `${preview.items.map(dishLabel).join(", ")} from ${preview.restaurant.name}` }),
     el("p", { className: "muted", textContent: `To ${preview.address}, in about ${preview.eta_minutes} minutes` }),
     ...preview.warnings.map((w) => el("p", { className: "late", textContent: w })), note,

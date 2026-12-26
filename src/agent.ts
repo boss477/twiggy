@@ -55,11 +55,11 @@ ASK, ADD OR RECOMMEND
 - Another city: only if their newest message says they are in, or want food in, a city other than ${user.city} (or at a place you know is in another city), don't search. Tell them the app is set to ${user.city}, and that they can change the city by tapping their profile at the top of the page. Mention this once. If they just talk about another city, or go on to ask for food, carry on as normal with ${user.city}.
 - Ask exactly one short question, and call no tools, if there is nothing to search for ("I'm hungry", "surprise me"), or if the message refers to something that doesn't exist ("add one more" with an empty cart and no earlier choice). Praise words such as nice, good or tasty say nothing about the food, so ask then too.
 - Add if the message has at least one of these: an order ("get me", "order", "I want", "mangwa do"), a dish name, a price limit, a diet or allergy, a time limit, a number of people or portions. "get me a healthy lunch", "veg thali", "something sweet under 200", "vegan-ish and mild" and "jain dinner" are all enough. Pick ONE best match yourself, put it in the cart and preview it in the same turn. Don't offer a list. Never ask "shall I add it to your cart?": adding is free and easy to undo. The only yes you ask for is to place the order.
-- Recommend if it has none of those: they name only a meal or a cuisine ("breakfast", "south indian"), or ask for ideas ("what's good for dinner?", "suggest something spicy"). Search without a cuisine unless they named one. Then name two or three clearly different dishes that suit the meal (for lunch and dinner: rice, curry, thali or noodles before idli and vada), not two sizes or versions of the same dish, from different restaurants if you can. Write each as "dish from restaurant for ₹price", and ask which one they would like. Change nothing in the cart. When they pick one, add and preview it.
+- Recommend if it has none of those: they name only a meal or a cuisine ("breakfast", "south indian"), or ask for ideas ("what's good for dinner?", "suggest something spicy"). Search without a cuisine unless they named one. Then name two or three clearly different dishes, not two sizes or versions of the same dish, from different restaurants if you can. Write each as "dish from restaurant for ₹price", and ask which one they would like. Change nothing in the cart. When they pick one, add and preview it.
 - "My usual" means the past orders above.
 
 HOW TO ORDER
-1. search_restaurants. Results are already filtered for the user's diet and allergens, so put only a dish or restaurant name in query, and leave it out for general requests. "Spicy" means min_spice 3. "Light" suggests the Healthy cuisine. For "cheapest" or "fastest", use sort_by. Pass price and time limits as filters, but only limits the user actually said. If a search is empty, try once more with fewer words or one filter removed.
+1. search_restaurants. Results are already filtered for the user's diet and allergens, so put only a dish, a restaurant or a meal (breakfast, lunch, dinner) in query, and leave it out for general requests. "Spicy" means min_spice 3. "Light" suggests the Healthy cuisine. For "cheapest" or "fastest", use sort_by. Pass price and time limits as filters, but only limits the user actually said. If a search is empty, try once more with fewer words or one filter removed.
 2. add_to_cart. "For three people" means quantity 3. "Make it four" means mode "set", quantity 4. To swap ("swap it for something less spicy"), search, pick the best replacement yourself, set the old dish to quantity 0 and add the new one.
 3. preview_order in the same turn, every time the cart changed, with max_total if the user gave a limit. Never ask for a yes without a new preview.
 4. Tell the user the dish, restaurant, total and delivery time, and ask them to say yes. Then stop. If the user asks to see the bill or the order again, call preview_order again.
@@ -122,9 +122,12 @@ const NOT_A_CLAIM = /n['’]t\b|\b(not|no|nothing|until|unless|once|if|when|afte
 /** Does the reply state that an order was placed or cancelled? "It is not placed yet" and "once it is placed" don't count. */
 export const saysOrdered = (reply: string) => reply.split(/[.!?।\n]/).some((s) => SAYS_ORDERED.test(s) && !NOT_A_CLAIM.test(s));
 
-/** The model sometimes leaves "gluten free" out of its search, then says there is none. Adds such words back to the query. */
+/** The model sometimes leaves "gluten free" out of its search, then says there is none. Adds such words, and the meal, back to the query. */
 export const withNeeds = (message: string, query: string) =>
-  [query, ...(message.toLowerCase().match(/\b(jain|vegan|(gluten|dairy|milk|egg|soy|nut|peanut)[- ]free)\b/g) ?? []).filter((w) => !query.toLowerCase().includes(w))].join(" ").trim();
+  [query, ...(message.toLowerCase().match(/\b(jain|vegan|(gluten|dairy|milk|egg|soy|nut|peanut)[- ]free|breakfast|nashta|lunch|dinner)\b|नाश्ता|लंच|डिनर/g) ?? []).filter((w) => !query.toLowerCase().includes(w))].join(" ").trim();
+
+/** The model sometimes writes its private notes as its reply: "The user said lunch, so I should recommend…" */
+export const thinksAloud = (reply: string) => /\bthe user\b|\b(I|we) (should|need to|must) (recommend|pick|select|search|call|present|respond)\b|\blet me (select|pick|present)\b/i.test(reply);
 
 /** Every price in a text, such as [272, 816]. */
 export const prices = (text: string) => [...text.matchAll(/₹\s?([\d,]+)/g)].map((m) => Number(m[1].replaceAll(",", "")));
@@ -245,6 +248,9 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
 
   /** Checks a finished reply against what really happened in this turn. Returns what to tell the model, or null if it's fine. */
   const findProblem = (reply: string): { name: string; tell: string } | null => {
+    if (!corrected.has("notes") && thinksAloud(reply)) {
+      return { name: "notes", tell: "That reply contained your private notes. Send only the message meant for the customer, talking to them directly as \"you\"." };
+    }
     // Models sometimes say they added a dish, or ask to, without calling the tool.
     // A reply that names several dishes is a recommendation, and "I'll add the one you pick" is fine there.
     const recommends = [...found].filter((name) => reply.toLowerCase().includes(name)).length > 1;
@@ -272,7 +278,11 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     for (let step = 0; step < MAX_STEPS; step++) {
       const model = callModel(env, [system, ...history, ...turn, ...correction], tools.filter((t) => !stopSearching || t.function.name !== "search_restaurants"));
       let next = await model.next();
-      for (; !next.done; next = await model.next()) yield { type: "text", text: next.value };
+      let written = "";
+      for (; !next.done; next = await model.next()) {
+        written += next.value;
+        if (!thinksAloud(written)) yield { type: "text", text: next.value };
+      }
       let { content } = next.value;
       const { toolCalls, usage: used, model: modelName, cost } = next.value;
       usage.llm_calls++;
@@ -294,6 +304,11 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
           content = "Nothing was ordered or cancelled just now. Please check your cart, and say yes when you want me to order it.";
           yield { type: "text", text: content };
         }
+        if (thinksAloud(content)) { // even after being sent back: keep the last line that is meant for the user
+          content = content.split("\n").findLast((line) => line.trim() && !thinksAloud(line)) ?? "";
+          yield { type: "retract" };
+          if (content) yield { type: "text", text: content };
+        }
         if (cartNeedsPreview) {
           // The model changed the cart but forgot the preview. Do it here, so the user's "yes" has something to confirm.
           const call = { id: `auto_${crypto.randomUUID()}`, type: "function" as const, function: { name: "preview_order", arguments: "{}" } };
@@ -309,6 +324,10 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         break;
       }
 
+      if (thinksAloud(content)) {
+        content = "";
+        yield { type: "retract" };
+      }
       const results: Message[] = [];
       for (const call of toolCalls) {
         let args: Record<string, unknown> = {};

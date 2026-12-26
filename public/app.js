@@ -1,5 +1,6 @@
 // Genie's web page: accounts, cart and chat. Browsing and checkout are in browse.js, and voice is in voice.js.
 import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
+import { dishArt, orderPhotos } from "./art.js";
 import { routeMap } from "./map.js";
 import { dishesNamed } from "./picks.js";
 import { $, api, el, icon, foodMark, json, keepFocus, state } from "./core.js";
@@ -145,7 +146,7 @@ function drawBill(cart) {
   bill.replaceChildren(
     el("h2", { textContent: cart.restaurant.name }),
     el("ul", {}, ...cart.items.map((item) => el("li", {},
-      foodMark(item.veg_type),
+      foodMark(item.veg_type), dishArt(item.name),
       el("span", { textContent: item.name }), el("span", { textContent: `₹${item.line_total}` }),
       item.person ? el("span", { className: "steps muted", textContent: `${item.quantity} for ${item.person}` }) : el("span", { className: "steps" },
         el("button", { textContent: "−", ariaLabel: `One less ${item.name}`, onclick: () => setQuantity(item.dish_id, item.quantity - 1) }), item.quantity,
@@ -187,7 +188,7 @@ $("#open-genie").addEventListener("click", () => { showGenie(true); scrollDown()
 
 // ---------- Chat ----------
 
-const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Light lunch for two", "Kuch meetha mangwa do, 200 ke andar", "My usual"];
+const STARTERS = ["Something spicy under ₹300 in 30 minutes", "Lunch for two", "Kuch meetha mangwa do, 200 ke andar", "My usual"];
 const starter = (text) => el("button", { textContent: text, onclick: () => send(text) });
 function showStarters() {
   $("#log").replaceChildren(el("section", { className: "starters" },
@@ -213,7 +214,7 @@ function describeTool(name, args, result) {
 function disableConfirm() { document.querySelectorAll(".confirm button").forEach((b) => { b.disabled = true; }); }
 
 function confirmCard(preview) {
-  return el("div", { className: "confirm" },
+  return el("div", { className: "confirm" }, orderPhotos(preview.items),
     el("strong", { textContent: `${preview.items.map(dishLabel).join(", ")} for ₹${preview.total}` }),
     el("span", { className: "muted", textContent: `From ${preview.restaurant.name} to ${preview.address}, about ${preview.eta_minutes} minutes` }),
     ...[...preview.second_confirmation_reasons.map((r) => `You'll be asked twice, because ${r}.`), ...preview.warnings].map((text) => el("span", { className: "note", textContent: text })),
@@ -235,6 +236,7 @@ async function trackCard(orderId) {
     const step = STEPS.indexOf(order.status);
     if (order.status === "CANCELLED") map?.box.remove();
     else {
+      if (!map) title.after(orderPhotos(order.items), el("p", { textContent: `${order.items.map(dishLabel).join(", ")} for ₹${order.total}` }));
       if (!map) arrival.after((map = routeMap(order.route)).box);
       map.move(order.route.rider_progress);
     }
@@ -301,7 +303,7 @@ function addTurn(text) {
 /** When Genie recommends dishes and leaves the cart alone, each dish it named gets a button. */
 function picks({ dishes, say }) {
   return el("div", { className: "picks" }, ...dishesNamed(say.textContent, dishes).slice(0, 4).map((d) =>
-    el("button", { onclick: () => send(`${d.name} from ${d.from}`) }, el("strong", { textContent: d.name }), el("span", { className: "muted", textContent: `₹${d.price} · ${d.eta_minutes} min · ${d.from}` }))));
+    el("button", { onclick: () => send(`${d.name} from ${d.from}`) }, dishArt(d.name), el("strong", { textContent: d.name }), el("span", { className: "muted", textContent: `₹${d.price} · ${d.eta_minutes} min · ${d.from}` }))));
 }
 
 /** After a page reload, shows the conversation the server remembers. */

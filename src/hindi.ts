@@ -9,7 +9,7 @@ medu मेदु मेदू | millet मिलेट बाजरा | mutton
 peanut पीनट मूंगफली | prawn प्रॉन झींगा | puri पूरी पुरी | quinoa क्विनोआ | rasmalai रसमलाई | rava रवा | regular रेगुलर | rice राइस चावल | rogan रोगन | roll रोल
 salad सलाद | sambar सांभर साम्भर | schezwan शेज़वान सेज़वान | special स्पेशल | sprouts स्प्राउट्स अंकुरित | thali थाली | tikka टिक्का | upma उपमा | vada वड़ा वडा
 veg वेज शाकाहारी | vegan वीगन | chinese चाइनीज़ | dessert मिठाई मीठा डेज़र्ट | south दक्षिण साउथ | north उत्तर नॉर्थ | indian भारतीय इंडियन
-spicy तीखा मसालेदार | cheap सस्ता | food खाना कुछ | good अच्छा`;
+breakfast नाश्ता नाश्ते | lunch लंच | dinner डिनर | spicy तीखा मसालेदार | cheap सस्ता | food खाना कुछ | good अच्छा`;
 
 /** The same word can be typed in several ways: accents, the dot in ड़ and invisible joiners are dropped, and ँ becomes ं. */
 const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f\u093c\u200c\u200d]/g, "").replaceAll("ँ", "ं");

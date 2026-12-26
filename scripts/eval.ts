@@ -159,7 +159,8 @@ const extra: Case[] = [
   } },
   { name: "lunch? gets dishes to pick from", profile: veg, run: async (chat) => {
     const a = await chat("lunch?");
-    return problems(check("changed the cart without being asked", !a.cart.items.length), check("should name dishes with prices", (a.reply.match(/₹/g) ?? []).length > 1));
+    return problems(check("changed the cart without being asked", !a.cart.items.length), check("should name dishes with prices", (a.reply.match(/₹/g) ?? []).length > 1),
+      check("breakfast food for lunch", !/idli|vada|masala dosa/i.test(a.reply)), check("showed its private notes", !/\bthe user\b/i.test(a.reply)));
   } },
   { name: "Hindi script order", profile: veg, run: async (chat) => {
     const a = await chat("मसाला डोसा चाहिए");

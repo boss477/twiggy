@@ -50,4 +50,11 @@ export function dishArt(name) {
   image.src = PHOTOS.has(slug) ? `photos/${slug}.webp` : drawing(name);
   return image;
 }
+/** Small photos of what is in an order, one per dish. */
+export function orderPhotos(items) {
+  const row = document.createElement("div");
+  row.className = "photos";
+  row.append(...[...new Set(items.map((i) => i.name))].map(dishArt));
+  return row;
+}
 export const cuisineArt = (cuisine) => dishArt(CUISINES[cuisine]);

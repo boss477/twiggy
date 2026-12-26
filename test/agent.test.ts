@@ -111,6 +111,16 @@ test("repeats a search: it loses the search tool, so it has to use what it found
 test("a search always includes the diet words the user said", () => {
   assert.equal(withNeeds("jain food, gluten free", "jain"), "jain gluten free");
   assert.equal(withNeeds("masala dosa", "masala dosa"), "masala dosa");
+  assert.equal(withNeeds("something light for dinner", ""), "dinner");
+});
+
+test("writes its private notes as a reply: the user never sees them", async () => {
+  const search: Reply = { calls: [["search_restaurants", { query: "lunch" }]] };
+  const notes = { text: "The user said lunch, so I should recommend dishes. Let me select:\n1. Jeera Rice\nJeera Rice from Tadka Cafe 73 for ₹272. Which one would you like?" };
+  const clean = "Jeera Rice from Tadka Cafe 73 for ₹272 or Veg Hakka Noodles for ₹272. Which one would you like?";
+  assert.equal((await genie("lunch", search, notes, { text: clean })).said, clean);
+  // Sent back once and it does the same again: only its last line is shown.
+  assert.equal((await genie("lunch", search, notes, notes)).said, "Jeera Rice from Tadka Cafe 73 for ₹272. Which one would you like?");
 });
 
 test("lunch searches every cuisine unless the user named one", () => {

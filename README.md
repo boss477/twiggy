@@ -77,6 +77,8 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | What failed | Why | Fix |
 |---|---|---|
 | Genie offered a ₹272 dosa while the cart held a ₹409 idli, and "yes" ordered the idli | The confirmation id was valid for the cart, but the yes was about another dish. Found in a real chat, not by our evals | A yes is refused if Genie's last message gave prices and none of them belongs to the cart |
+| Asked for "lunch" or "dinner", Genie offered idli, vada or dosa in 12 of 12 tries | The search ignored the word, and the prompt's advice about rice and curry wasn't followed | The server knows which dishes suit breakfast, lunch and dinner. After that, 0 of 12 |
+| A reply began "The user said lunch, so I should recommend dishes. Let me select…" | The model sometimes writes its private notes as its answer. Seen once in a real chat, not by our evals | Such text is hidden as it arrives, and the model is asked for a clean reply |
 | Voice orders did nothing at all | We used the browser's own speech recognition. Tested with recorded speech, Chrome returned no text and Edge gave a network error, and the page showed neither | The page records the voice and Whisper writes it down. Every problem, such as a blocked microphone, now shows a message |
 | "No other shops?" got "no", though a slower one existed | The model kept the old time limit | If only one restaurant fits, the server also names those that miss the time limit or cuisine |
 | Asked "what should I eat tonight?", Genie made up restaurants and prices | Nothing checked where a price came from. Found with 30 new messages, not our own cases | A reply with a price that no tool or message gave is sent back to search |

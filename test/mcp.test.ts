@@ -144,6 +144,19 @@ test("'jain' in a search returns only jain dishes, whatever the user's own diet 
   assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => jain.has(d.id ?? d.dish_id))));
 });
 
+test("a meal in a search returns dishes that suit it, unless a dish is named too", async () => {
+  const call = await connect(nonveg);
+  const names = async (args: object) => (await call("search_restaurants", { limit: 20, ...args })).restaurants.flatMap((r: any) => r.matching_dishes.map((d: any) => d.name));
+  const [breakfast, lunch, dinner] = [await names({ query: "breakfast" }), await names({ query: "lunch" }), await names({ query: "dinner" })];
+  assert.ok(breakfast.length && lunch.length && dinner.length);
+  assert.ok(breakfast.every((n: string) => /idli|dosa|medu vada|upma|paratha/i.test(n)), breakfast.join());
+  assert.ok(![...lunch, ...dinner].some((n: string) => /idli|dosa|vada|upma|jamun|brownie/i.test(n)));
+  assert.ok((await names({ query: "dosa dinner" })).some((n: string) => /dosa/i.test(n)));
+  const sweets = await call("search_restaurants", { query: "dinner", cuisine: "Desserts" }); // nothing fits, so it says so and shows the rest
+  assert.ok(sweets.total_found > 0);
+  assert.match(sweets.notes[0], /typical dinner dish/);
+});
+
 test("only one shop fits: the search also names the slower ones", async () => {
   const found = await (await connect({ ...nonveg, diet: "veg" }))("search_restaurants", { cuisine: "South Indian", max_eta_minutes: 30 });
   assert.equal(found.total_found, 1);

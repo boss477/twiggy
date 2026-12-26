@@ -63,7 +63,7 @@ export function createMcpServer(db: D1Database, user: User): McpServer {
   server.registerTool("search_restaurants", {
     description: "Find open restaurants in the user's city with dishes that are safe for their diet and allergens. Returns dish ids for add_to_cart.",
     inputSchema: {
-      query: maybe(z.string()).describe("Words in the dish or restaurant name, e.g. 'paneer biryani'. Leave out for vague words like 'nice'."),
+      query: maybe(z.string()).describe("Words in the dish or restaurant name, e.g. 'paneer biryani', or a meal: 'breakfast', 'lunch' or 'dinner'. Leave out for vague words like 'nice'."),
       cuisine: maybe(z.enum(["South Indian", "North Indian", "Chinese", "Street Food", "Healthy", "Seafood", "Biryani", "Desserts"])),
       veg_only: maybe(z.boolean()),
       max_price: maybe(z.number().positive()).describe("Highest price of one dish, in rupees"),

@@ -1,7 +1,7 @@
 // All commerce operations. The REST API and the MCP server both call these, so the rules can't be bypassed.
 import {
   blockedReason, CANCEL_WINDOW_MS, CITIES, KNOWN_ALLERGENS, normaliseAllergens, orderStatus, riderProgress, roadKm, RuleError, secondConfirmationReasons, shareReasons, tasteOf, travelMinutes,
-  unverifiableAllergens, withinHours, type Dish, type PastOrder, type User,
+  unverifiableAllergens, withinHours, type Dish, type PastOrder, type User, MEALS,
 } from "./rules";
 import { groupOf, type Member } from "./group";
 import { toEnglish } from "./hindi";
@@ -47,7 +47,7 @@ export type SearchFilters = {
 };
 
 // Models often search for "spicy food" or "light lunch". These words describe a dish but are never in its name.
-const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "lunch", "dinner", "breakfast", "snack", "something", "good", "best", "nice"]);
+const FILLER = new Set(["spicy", "light", "food", "dish", "dishe", "meal", "snack", ...Object.keys(MEALS), "something", "good", "best", "nice"]);
 
 const CHEAP = new Set(["cheap", "cheaper", "cheapest", "sasta"]);
 const FAST = new Set(["fast", "faster", "fastest", "quick", "quickest"]);
@@ -74,6 +74,8 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
   const jain = allWords.includes("jain");
   const vegOnly = f.veg_only || DIETS.some((w) => allWords.includes(w));
   const queryWords = allWords.filter((w) => !FILLER.has(w) && !CHEAP.has(w) && !FAST.has(w) && !DIETS.includes(w));
+  // "paneer for lunch" is about paneer. Only a meal on its own chooses the dishes.
+  const meal = queryWords.length ? undefined : allWords.find((w) => Object.hasOwn(MEALS, w));
   const sortBy = f.sort_by ?? (allWords.some((w) => CHEAP.has(w)) ? "price" : allWords.some((w) => FAST.has(w)) ? "delivery_time" : "rating");
   const minSpice = f.min_spice ?? (allWords.includes("spicy") ? 3 : 0);
   let hiddenUnsafe = 0;
@@ -87,7 +89,7 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     const travel = travelMinutes(r, user);
     const matching = (menus.get(r.id) ?? []).filter((d) => {
       const haystack = words(`${d.name} ${r.name} ${r.cuisine}`);
-      return queryWords.every((w) => haystack.some((h) => h.startsWith(w))) &&
+      return queryWords.every((w) => haystack.some((h) => h.startsWith(w))) && (!meal || MEALS[meal].test(d.name)) &&
         (!vegOnly || d.veg_type === "veg") && (!vegan || !d.allergens.includes("dairy")) && (!jain || d.jain_friendly) && !freeOf.some((a) => d.allergens.includes(a)) &&
         d.price <= (f.max_price ?? Infinity) &&
         d.spice_level >= minSpice && d.spice_level <= (f.max_spice ?? 5) &&
@@ -104,6 +106,11 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
     return [{ ...restaurantView(r, user), matching_dishes: safe.slice(0, 3).map((d) => dishView(d, travel)) }];
   });
 
+  if (meal && !found.length) {
+    const any: { restaurants: typeof found; city: string; total_found: number; notes: string[] } =
+      await searchRestaurants(db, user, { ...f, query: toEnglish(f.query!).replace(new RegExp(Object.keys(MEALS).join("|"), "gi"), "") });
+    return any.total_found ? { ...any, notes: [`None of these is a typical ${meal} dish, because no such dish fits. Tell the user.`, ...any.notes] } : any;
+  }
   found.sort((a, b) => {
     const [x, y] = [a.matching_dishes[0], b.matching_dishes[0]]; // each restaurant's best dish for this sort
     return (sortBy === "price" ? x.price - y.price : sortBy === "delivery_time" ? x.eta_minutes - y.eta_minutes : 0) || b.rating - a.rating;
