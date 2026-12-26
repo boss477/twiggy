@@ -49,7 +49,7 @@ export function keepFocus(container, redraw, fallback) {
 
 export async function api(path, method = "GET", body) {
   const request = fetch(path, {
-    method, headers: { ...(state.token && { Authorization: `Bearer ${state.token}` }) }, body: body && JSON.stringify(body),
+    method, headers: { ...(state.token && { Authorization: `Bearer ${state.token}` }) }, body: body instanceof Blob ? body : body && JSON.stringify(body),
   });
   const response = await request.catch(() => { throw Object.assign(new Error("Can't reach Twiggy. Check your internet and try again."), { code: "OFFLINE" }); });
   if (!response.ok) {

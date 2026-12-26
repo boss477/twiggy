@@ -1,9 +1,10 @@
-// Genie's web page: accounts, cart, chat and voice. Browsing and checkout are in browse.js.
+// Genie's web page: accounts, cart and chat. Browsing and checkout are in browse.js, and voice is in voice.js.
 import { checkout, refreshSteppers, setQuantity, setUpBrowse, showHome, toast } from "./browse.js";
 import { routeMap } from "./map.js";
 import { dishesNamed } from "./picks.js";
 import { $, api, el, icon, foodMark, json, keepFocus, state } from "./core.js";
 import { dishLabel, forgetGroup, groupPanel, openInvite, setUpGroups } from "./group.js";
+import { setUpVoice, speak } from "./voice.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STEP_LABELS = ["Placed", "Accepted", "Preparing", "On the way", "Delivered"];
@@ -360,24 +361,14 @@ $("#new-chat").addEventListener("click", async () => {
   showStarters();
 });
 
-// ---------- Voice, using the browser's own speech features ----------
-
-const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-if (Recognition) {
-  const mic = $("#mic");
-  const recognition = new Recognition();
-  recognition.lang = "en-IN";
-  mic.hidden = false;
-  mic.addEventListener("click", () => (mic.getAttribute("aria-pressed") === "true" ? recognition.stop() : recognition.start()));
-  recognition.onstart = () => mic.setAttribute("aria-pressed", "true");
-  recognition.onend = () => mic.setAttribute("aria-pressed", "false");
-  recognition.onresult = (event) => { spoken = true; send(event.results[0][0].transcript); };
-}
-function speak(text) {
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-IN";
-  speechSynthesis.speak(utterance);
-}
+setUpVoice({
+  onText: (text) => {
+    if (state.busy) return void ($("#message").value = text); // Genie is still answering, so keep the words for the next message
+    spoken = true;
+    send(text);
+  },
+  onProblem: toast,
+});
 
 /** A friend opened a shared link. Guests give only a diet and allergies: the city comes from the group. */
 async function followInvite() {

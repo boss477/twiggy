@@ -9,6 +9,7 @@ import * as commerce from "./commerce";
 import * as group from "./group";
 import { handleMcp } from "./mcp";
 import { RuleError, type User } from "./rules";
+import { transcribe } from "./speech";
 import { getWeather } from "./weather";
 
 type Bindings = LlmEnv & { DB: D1Database; CHAT_LIMIT: RateLimit; RUNNER: DurableObjectNamespace<Runner>; IN_RUNNER?: true };
@@ -61,7 +62,7 @@ const inRunner = async (c: Context<Env>, next: () => Promise<void>) => {
   if (c.env.IN_RUNNER) return next();
   return c.env.RUNNER.get(c.env.RUNNER.idFromName(c.get("user").id)).fetch(c.req.raw);
 };
-app.on("POST", ["/mcp", "/api/chat"], inRunner);
+app.on("POST", ["/mcp", "/api/chat", "/api/speech"], inRunner);
 app.get("/api/orders/:id/events", inRunner);
 
 app.post("/mcp", (c) => handleMcp(c.req.raw, c.env.DB, c.get("user")));
@@ -110,16 +111,20 @@ app.delete("/api/group", async (c) => { await group.leaveGroup(c.env.DB, c.get("
 
 // ---------- Genie ----------
 
-const chatInput = z.object({ message: z.string().trim().min(1).max(1000) });
-
-app.post("/api/chat", async (c) => {
+const limitChat = async (c: Context<Env>, next: () => Promise<void>) => {
   const { success } = await c.env.CHAT_LIMIT.limit({ key: c.req.header("CF-Connecting-IP") ?? "local" });
   if (!success) return c.json({ error: "RATE_LIMITED", message: "Too many messages. Try again in a minute." }, 429);
+  await next();
+};
+const chatInput = z.object({ message: z.string().trim().min(1).max(1000) });
+
+app.post("/api/chat", limitChat, async (c) => {
   const { message } = await body(c, chatInput);
   return streamSSE(c, async (stream) => {
     for await (const event of runTurn(c.env, c.env.DB, c.get("user"), message)) await stream.writeSSE({ data: JSON.stringify(event) });
   });
 });
+app.post("/api/speech", limitChat, async (c) => c.json({ text: await transcribe(c.env.AI, await c.req.arrayBuffer()) }));
 app.get("/api/chat", async (c) => c.json({ turns: await chatTurns(c.env.DB, c.get("user")) }));
 app.delete("/api/chat", async (c) => { await clearChat(c.env.DB, c.get("user")); return c.json({ ok: true }); });
 

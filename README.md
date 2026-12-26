@@ -77,6 +77,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | What failed | Why | Fix |
 |---|---|---|
 | Genie offered a ₹272 dosa while the cart held a ₹409 idli, and "yes" ordered the idli | The confirmation id was valid for the cart, but the yes was about another dish. Found in a real chat, not by our evals | A yes is refused if Genie's last message gave prices and none of them belongs to the cart |
+| Voice orders did nothing at all | We used the browser's own speech recognition. Tested with recorded speech, Chrome returned no text and Edge gave a network error, and the page showed neither | The page records the voice and Whisper writes it down. Every problem, such as a blocked microphone, now shows a message |
 | "No other shops?" got "no", though a slower one existed | The model kept the old time limit | If only one restaurant fits, the server also names those that miss the time limit or cuisine |
 | Asked "what should I eat tonight?", Genie made up restaurants and prices | Nothing checked where a price came from. Found with 30 new messages, not our own cases | A reply with a price that no tool or message gave is sent back to search |
 | "jain food, gluten free" from a non-veg user: "none are gluten free", which was false | The search ignored "jain", and the model left out "gluten free" | The search treats "jain" as a requirement, and the code adds the user's diet words to every search |
@@ -128,7 +129,7 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - Preference memory: "my usual", and a taste (favourite cuisine, usual spend and spice) counted from past orders. Say "I'm hungry" as a regular and Genie asks "South Indian, as usual?"
 - Live order tracking in the chat with an arrival time and a street map. The rider is simulated, and the page says so, and the chat stays after a page refresh
 - Group orders: share a link, everyone adds their own dishes on their own phone, and the host orders. Each dish is checked against the person who will eat it
-- Voice input and spoken replies, in browsers that support them (Chrome does)
+- Voice orders and spoken replies. The page records up to 15 seconds and Whisper, a small speech model on Workers AI, writes it down. Recordings aren't stored. Tested in Chrome and Edge
 - Hinglish, and Hindi in its own script: "मसाला डोसा" finds the same dishes as "masala dosa"
 - Photos of 45 of the 46 dishes from Wikimedia Commons, credited on [/credits](https://twiggy-genie.iidaworkzz.workers.dev/credits). The last one has our own drawing, because the only photos found showed egg in a vegetarian dish
 - Works by keyboard and on phones down to 320 px wide. An axe scan of every main screen found no problems

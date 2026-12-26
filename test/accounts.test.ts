@@ -72,3 +72,12 @@ test("the profile learns a taste from the user's own orders, not cancelled ones"
   assert.deepEqual(await taste(regular), { orders: 3, cuisine, spend: dish.price, spice: dish.spice_level });
   assert.equal(await taste(stranger), null);
 });
+
+test("the speech route needs a token and refuses an empty or huge recording", async () => {
+  const send = (bytes: number, token?: string) => fetch(`${BASE}/api/speech`, {
+    method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: new Uint8Array(bytes),
+  });
+  assert.equal((await send(10)).status, 401);
+  const token = await newUser();
+  for (const bytes of [0, 2_000_001]) assert.equal(((await (await send(bytes, token)).json()) as any).error, "BAD_AUDIO");
+});

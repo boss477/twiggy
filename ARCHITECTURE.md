@@ -21,13 +21,14 @@ One Cloudflare Worker serves all of it. It passes chat, MCP and live tracking to
 | `src/commerce.ts` | Search, cart, preview, order. REST and MCP both use it |
 | `src/group.ts` | Group orders: start, join by link, leave |
 | `src/hindi.ts` | Turns dish names in Hindi script into the English words on the menu |
+| `src/speech.ts` | Turns a voice recording into text with Whisper. The text then goes through the chat like a typed message, so every rule still applies |
 | `src/weather.ts` | Today's weather in the user's city, for suggestions only |
 | `src/mcp.ts` | The 8 tools with typed inputs and outputs |
 | `src/agent.ts` | Genie's loop, prompt and conversation memory |
 | `src/llm.ts` | One streaming model call, with a main and a backup provider |
 | `src/auth.ts` | Accounts, tokens and profiles |
 | `src/index.ts` | HTTP routes |
-| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `art.js` (dish pictures), `map.js` (tracking map), `picks.js` (which dishes a reply names) |
+| `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `voice.js` (recording and reading aloud), `art.js` (dish pictures), `map.js` (tracking map), `picks.js` (which dishes a reply names) |
 
 ## Why the confirmation id lives in code
 
