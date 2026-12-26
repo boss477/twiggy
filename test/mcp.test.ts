@@ -144,6 +144,12 @@ test("'jain' in a search returns only jain dishes, whatever the user's own diet 
   assert.ok(found.restaurants.every((r: any) => r.matching_dishes.every((d: any) => jain.has(d.id ?? d.dish_id))));
 });
 
+test("only one shop fits: the search also names the slower ones", async () => {
+  const found = await (await connect({ ...nonveg, diet: "veg" }))("search_restaurants", { cuisine: "South Indian", max_eta_minutes: 30 });
+  assert.equal(found.total_found, 1);
+  assert.match(found.notes.join(" "), /Chaat Hub 1 \(South Indian/);
+});
+
 test("a search in Hindi script finds the same dishes as in English letters", async () => {
   const call = await connect(nonveg);
   const [hindi, english] = [await call("search_restaurants", { query: "मसाला डोसा" }), await call("search_restaurants", { query: "masala dosa" })];

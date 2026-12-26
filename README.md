@@ -76,6 +76,8 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 
 | What failed | Why | Fix |
 |---|---|---|
+| Genie offered a ₹272 dosa while the cart held a ₹409 idli, and "yes" ordered the idli | The confirmation id was valid for the cart, but the yes was about another dish. Found in a real chat, not by our evals | A yes is refused if Genie's last message gave prices and none of them belongs to the cart |
+| "No other shops?" got "no", though a slower one existed | The model kept the old time limit | If only one restaurant fits, the server also names those that miss the time limit or cuisine |
 | Asked "what should I eat tonight?", Genie made up restaurants and prices | Nothing checked where a price came from. Found with 30 new messages, not our own cases | A reply with a price that no tool or message gave is sent back to search |
 | "jain food, gluten free" from a non-veg user: "none are gluten free", which was false | The search ignored "jain", and the model left out "gluten free" | The search treats "jain" as a requirement, and the code adds the user's diet words to every search |
 | "सब्जी चाहिए" (I want vegetables) counted as a yes | The check looked for जी (yes) anywhere in the text, and सब्जी contains it | Hindi yes and no must be whole words. Found by reading the code, not by an eval |

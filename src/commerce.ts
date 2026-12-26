@@ -110,6 +110,12 @@ export async function searchRestaurants(db: D1Database, user: User, f: SearchFil
   });
   const notes: string[] = [];
   if (jain && found.length) notes.push("Every dish here is jain.");
+  if (found.length === 1 && (f.cuisine || f.max_eta_minutes)) {
+    // "No other shops?" needs a real answer, so look again without the time limit, or without the cuisine if there was no time limit.
+    const wider: { restaurants: typeof found } = await searchRestaurants(db, user, { ...f, limit: 4, max_eta_minutes: undefined, cuisine: f.max_eta_minutes ? f.cuisine : undefined });
+    const others = wider.restaurants.filter((r) => r.id !== found[0].id).map((r) => `${r.name} (${r.cuisine}: ${r.matching_dishes[0].name}, ₹${r.matching_dishes[0].price}, ${r.matching_dishes[0].eta_minutes} min)`);
+    if (others.length) notes.push(`Only one restaurant fits every filter. If the user asks for other shops, never say there are none. Offer these, and say they don't fit the ${f.max_eta_minutes ? "time limit" : "cuisine"}: ${others.join("; ")}.`);
+  }
   if (hiddenUnsafe) notes.push(`${hiddenUnsafe} matching dishes were hidden because of the user's diet or allergens.`);
   if (hiddenClosed) notes.push(`${hiddenClosed} matching restaurants are closed.`);
   if (!found.length) notes.push("Nothing suitable matched. Tell the user, and offer an alternative by relaxing one filter.");

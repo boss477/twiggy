@@ -5,7 +5,7 @@ import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validatio
 import { getTaste, recentOrders, viewCart } from "./commerce";
 import { callModel, type LlmEnv, type Message } from "./llm";
 import { createMcpServer } from "./mcp";
-import type { Taste, User } from "./rules";
+import { HIGH_VALUE_LIMIT, type Taste, type User } from "./rules";
 import { getWeather } from "./weather";
 
 export type { LlmEnv };
@@ -211,6 +211,12 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
       }
       if (!saysYes(text)) {
         return { ok: false, result: { error: "WAIT_FOR_USER", message: "The user's last message is not a clear yes. Ask them to reply yes to order." } };
+      }
+      // "Masala Dosa for ₹272, say yes" while the cart holds a ₹409 dish: that yes was not for this cart.
+      const offered = prices(history.findLast((m) => m.role === "assistant" && m.content)?.content ?? "");
+      const inCart = [cart.total, HIGH_VALUE_LIMIT, ...cart.items.map((i) => i.price)];
+      if (offered.length && !cart.group && !offered.some((p) => inCart.includes(p))) {
+        return { ok: false, result: { error: "WAIT_FOR_USER", message: "The user said yes to the dish in your last message, but the cart holds something else. Set the old dish to quantity 0, add the one you offered, call preview_order, show the total and ask for a yes again." } };
       }
     }
     const call = name + JSON.stringify(args);

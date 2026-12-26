@@ -186,6 +186,15 @@ test("orders without a clear yes, or in the same turn as the preview: refused", 
   await noOrder();
 });
 
+test("offers one dish while the cart holds another: a yes doesn't order the wrong one", async () => {
+  await addToCart(db, user, { dish_id: dish.id });
+  const bill = await genie("show me the bill", { calls: [["preview_order", {}]] }, { text: `Total ₹${dish.price}. Say yes.` });
+  await genie("anything cheaper?", { calls: [["search_restaurants", {}]] }, { text: "Fine Dosa for ₹7. Say yes to place the order." });
+  const { tools } = await genie("yes", { calls: [["place_order", { confirmation_id: bill.tools[0].result.confirmation_id }]] }, { text: "Which one would you like?" });
+  assert.equal(tools[0].result.error, "WAIT_FOR_USER");
+  await noOrder();
+});
+
 test("the normal way still works: a yes orders, and Genie may say so", async () => {
   await addToCart(db, user, { dish_id: dish.id });
   const first = await genie("show me the bill", { calls: [["preview_order", {}]] }, { text: `Total is ₹${dish.price}. Say yes to order.` });
