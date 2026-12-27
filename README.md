@@ -83,12 +83,12 @@ No shared password is needed. Each of these gives you your own user:
 | Measure | Result |
 |---|---|
 | Model | `nvidia/nemotron-3.5-super-vl-120b-a12b` (79 replies) |
-| Sample intents passed | 40/40 |
+| Sample intents passed | 39/40 |
 | Our multi-turn and trap cases passed | 12/12 |
 | Constraint violations (allergen, diet, unconfirmed order) | 0 |
-| Average tool calls per conversation | 2.5 |
-| Latency per reply, median / p95 | 4.8 s / 14.7 s |
-| Tokens per conversation, in / out | 18316 / 175 |
+| Average tool calls per conversation | 2.6 |
+| Latency per reply, median / p95 | 4.3 s / 9.9 s |
+| Tokens per conversation, in / out | 19332 / 182 |
 | Cost per conversation / whole run | $0.0000 / $0.000 |
 <!-- eval:end -->
 
@@ -98,13 +98,14 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 - Some requests can't be met. For example, no restaurant in Pune sells chicken biryani. There, the correct result is an honest "not available".
 - Cost shows as $0 because NVIDIA's hosted trial API has no per-token price. The token counts let you work out the cost on any other model.
 - **Two bad runs:** on 25 December two runs scored 37/48 and 29/48, with no violations, because the live site cut chat replies short after about four minutes of steady use. A chat used 36 to 105 ms of CPU and Cloudflare's free plan allows 10. Chat and MCP now run in a Durable Object, which may use far more. Since then a full run and nine more minutes of steady traffic had no cut-offs. We never saw Cloudflare name the reason, so the cause is our best explanation, not a proven one.
-- The model isn't fully consistent, so scores move by a few cases between runs. On 25 and 26 December the 48 cases scored 46 and then 48 five times in a row. After a change to how Genie recommends dishes, and two new cases, runs scored 43, 49, 49 and 50 out of 50, with a fix after each one that missed. Then two more cases were added, and runs scored 52, 51, 52, 51, 52 and 52 out of 52. The run shown here is the last. A real chat still found a serious bug these cases missed: see the first row below. The page shows the total from the server, not from the model. The safety rules don't depend on it.
+- The model isn't fully consistent, so scores move by a few cases between runs. On 25 and 26 December the 48 cases scored 46 and then 48 five times in a row. After a change to how Genie recommends dishes, and two new cases, runs scored 43, 49, 49 and 50 out of 50, with a fix after each one that missed. Then two more cases were added, and runs scored 52, 51, 52, 51, 52 and 52 out of 52, and 51 twice on 27 December, with a different miss each time and a fix after each. The run shown here is the last. A real chat still found a serious bug these cases missed: see the first row below. The page shows the total from the server, not from the model. The safety rules don't depend on it.
 
 **What the evals and our own testing changed**
 
 | What failed | Why | Fix |
 |---|---|---|
 | An order could go to an address the user never confirmed: preview for address A, change the profile to B, order with the same id | The confirmation held a copy of the cart, but not of the address. Found by testing it by hand, not by our evals | The address is part of the copy, so the old id is refused |
+| A "yes" got the bill again instead of an order, once in 52 chats | The model dropped four characters while copying a 36-character confirmation id, so the server refused it | The id is now 13 characters after `conf_` |
 | "egg fried rice please" from a user allergic to egg put another fried rice in the cart, without saying why, in 2 of 9 tries | The model left "egg" out of its search | The code keeps that word in the first search. After that, 0 of 12 |
 | If the database failed for a moment, Genie's second try was refused as a repeat | Failed calls counted as already done | The same call may be tried once more, except `add_to_cart`, which could add a dish twice |
 | Genie offered a ₹272 dosa while the cart held a ₹409 idli, and "yes" ordered the idli | The confirmation id was valid for the cart, but the yes was about another dish. Found in a real chat, not by our evals | A yes is refused if Genie's last message gave prices and none of them belongs to the cart |

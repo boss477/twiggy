@@ -262,7 +262,7 @@ export async function previewOrder(db: D1Database, user: User, maxTotal?: number
   if (maxTotal !== undefined && cart.total > maxTotal) {
     throw new RuleError("OVER_MAX_TOTAL", `The cart total is ₹${cart.total}, above the limit of ₹${maxTotal} the user asked for. Suggest something cheaper.`);
   }
-  const id = `conf_${crypto.randomUUID()}`;
+  const id = `conf_${crypto.randomUUID().slice(0, 13)}`; // short, because a model has to copy it. It only works for this user, once
   const expiresAt = Date.now() + CONFIRMATION_TTL_MS;
   await db.prepare("INSERT INTO confirmations (id,user_id,cart_snapshot,total,expires_at) VALUES (?,?,?,?,?)")
     .bind(id, user.id, cart.snapshot, cart.total, expiresAt).run();
