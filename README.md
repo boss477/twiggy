@@ -104,6 +104,9 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 
 | What failed | Why | Fix |
 |---|---|---|
+| An order could go to an address the user never confirmed: preview for address A, change the profile to B, order with the same id | The confirmation held a copy of the cart, but not of the address. Found by testing it by hand, not by our evals | The address is part of the copy, so the old id is refused |
+| "egg fried rice please" from a user allergic to egg put another fried rice in the cart, without saying why, in 2 of 9 tries | The model left "egg" out of its search | The code keeps that word in the first search. After that, 0 of 12 |
+| If the database failed for a moment, Genie's second try was refused as a repeat | Failed calls counted as already done | The same call may be tried once more, except `add_to_cart`, which could add a dish twice |
 | Genie offered a ₹272 dosa while the cart held a ₹409 idli, and "yes" ordered the idli | The confirmation id was valid for the cart, but the yes was about another dish. Found in a real chat, not by our evals | A yes is refused if Genie's last message gave prices and none of them belongs to the cart |
 | Asked for "lunch" or "dinner", Genie offered idli, vada or dosa in 12 of 12 tries | The search ignored the word, and the prompt's advice about rice and curry wasn't followed | The server knows which dishes suit breakfast, lunch and dinner. After that, 0 of 12 |
 | A reply began "The user said lunch, so I should recommend dishes. Let me select…" | The model sometimes writes its private notes as its answer. Seen once in a real chat, not by our evals | Such text is hidden as it arrives, and the model is asked for a clean reply |

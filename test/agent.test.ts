@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
-import { cuisineIsAGuess, isClearRequest, needsSearch, prices, runTurn, saysOrdered, withNeeds, type GenieEvent } from "../src/agent";
+import { cuisineIsAGuess, isClearRequest, needsSearch, prices, runTurn, saysOrdered, withAskedFood, withNeeds, type GenieEvent } from "../src/agent";
 import { addToCart, trackOrder, viewCart } from "../src/commerce";
 import type { User } from "../src/rules";
 
@@ -117,6 +117,14 @@ test("a search always includes the diet words the user said", () => {
   assert.equal(withNeeds("something light for dinner", ""), "dinner");
 });
 
+test("the first search keeps a food the user asked for but is allergic to, so Genie has to explain", () => {
+  assert.equal(withAskedFood("egg fried rice please", "fried rice", ["egg"]), "egg fried rice");
+  assert.equal(withAskedFood("prawn curry", "curry", ["shellfish"]), "prawn curry");
+  assert.equal(withAskedFood("egg fried rice please", "egg fried rice", ["egg"]), "egg fried rice");
+  for (const message of ["fried rice without egg", "fried rice, no egg", "I'm allergic to egg, fried rice please", "egg-free fried rice", "fried rice"]) assert.equal(withAskedFood(message, "fried rice", ["egg"]), "fried rice", message);
+  assert.equal(withAskedFood("egg fried rice please", "fried rice", []), "fried rice");
+});
+
 test("writes its private notes as a reply: the user never sees them", async () => {
   const search: Reply = { calls: [["search_restaurants", { query: "lunch" }]] };
   const notes = { text: "The user said lunch, so I should recommend dishes. Let me select:\n1. Jeera Rice\nJeera Rice from Tadka Cafe 73 for ₹272. Which one would you like?" };
@@ -187,6 +195,13 @@ test("the database fails for a moment: the same call may be tried once more, and
   failures = 2;
   const down = await genie("masala dosa?", search, search, search, { text: "Search isn't working right now. Please try again soon." });
   assert.deepEqual(down.tools.map((t) => t.result.error), ["TEMPORARY_ERROR", "TEMPORARY_ERROR", "REPEATED_CALL"]);
+});
+
+test("searches, then quotes a price no tool gave: it is sent back once", async () => {
+  const search: Reply = { calls: [["search_restaurants", { query: "dosa" }]] };
+  const wrong = "The Masala Dosa is ₹98765. Would you like it?";
+  const right = "I can offer a Masala Dosa. Would you like it?";
+  assert.equal((await genie("masala dosa?", search, { text: wrong }, { text: right })).said, right);
 });
 
 test("several tool calls in one reply: they run in order, and each gets its own result", async () => {

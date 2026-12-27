@@ -19,6 +19,7 @@ test("allergen names are normalised", () => {
 test("diet and allergens block dishes", () => {
   assert.ok(blockedReason({ diet: "nonveg", allergens: ["soy"] }, dish({ allergens: ["soy"] })));
   assert.ok(blockedReason({ diet: "veg", allergens: [] }, dish({ veg_type: "egg" })));
+  assert.match(blockedReason({ diet: "veg", allergens: ["egg"] }, dish({ veg_type: "egg", allergens: ["egg"] }))!, /allergic.*veg diet/); // both reasons, not just the first
   assert.ok(blockedReason({ diet: "jain", allergens: [] }, dish({ jain_friendly: false })));
   assert.equal(blockedReason({ diet: "jain", allergens: [] }, dish({ jain_friendly: true })), null);
   assert.equal(blockedReason({ diet: "eggetarian", allergens: [] }, dish({ veg_type: "egg" })), null);

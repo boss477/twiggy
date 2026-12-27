@@ -55,6 +55,22 @@ test("a new allergy blocks a dish that is already in the cart", async () => {
   assert.equal((await api("/api/orders/preview", { token, method: "POST", body: {} })).data.error, "DISH_BLOCKED");
 });
 
+test("an order only goes to the address in the preview", async () => {
+  const token = await newUser();
+  const moveTo = (address: string) => api("/api/profile", { token, method: "PUT", body: { ...profile, address } });
+  const preview = async () => (await api("/api/orders/preview", { token, method: "POST", body: {} })).data;
+  const place = (confirmation_id: string) => api("/api/orders", { token, method: "POST", body: { confirmation_id } });
+  await moveTo("Address A");
+  await api("/api/cart", { token, method: "POST", body: { dish_id: dish.id } });
+  const old = await preview();
+  assert.equal(old.address, "Address A");
+  await moveTo("Address B");
+  assert.equal((await place(old.confirmation_id)).data.error, "CART_CHANGED");
+  const fresh = await preview();
+  assert.equal(fresh.address, "Address B");
+  assert.equal((await place(fresh.confirmation_id)).data.address, "Address B");
+});
+
 test("the profile learns a taste from the user's own orders, not cancelled ones", async () => {
   const [regular, stranger] = [await newUser(), await newUser()];
   const order = async () => {

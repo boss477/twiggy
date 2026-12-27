@@ -5,7 +5,7 @@ import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validatio
 import { getTaste, recentOrders, viewCart } from "./commerce";
 import { callModel, type LlmEnv, type Message } from "./llm";
 import { createMcpServer } from "./mcp";
-import { HIGH_VALUE_LIMIT, type Taste, type User } from "./rules";
+import { HIGH_VALUE_LIMIT, normaliseAllergens, type Taste, type User } from "./rules";
 import { getWeather } from "./weather";
 
 export type { LlmEnv };
@@ -126,6 +126,16 @@ export const saysOrdered = (reply: string) => reply.split(/[.!?।\n]/).some((s)
 export const withNeeds = (message: string, query: string) =>
   [query, ...(message.toLowerCase().match(/\b(jain|vegan|(gluten|dairy|milk|egg|soy|nut|peanut)[- ]free|breakfast|nashta|lunch|dinner)\b|नाश्ता|लंच|डिनर/g) ?? []).filter((w) => !query.toLowerCase().includes(w))].join(" ").trim();
 
+/**
+ * "Egg fried rice" from someone allergic to egg: the model sometimes searches for "fried rice" and adds another one without a word.
+ * Keeping "egg" makes the search say that the dish was hidden, so Genie has to explain. "Without egg" is left alone.
+ */
+export const withAskedFood = (message: string, query: string, allergens: string[]) => {
+  if (NO.test(message) || /\b(without|free|allerg\w*|bina|avoid|skip)\b/i.test(message)) return query;
+  const asked = message.toLowerCase().split(/[^a-z]+/).filter((w) => normaliseAllergens([w]).some((a) => allergens.includes(a)));
+  return [...asked.filter((w) => !query.toLowerCase().includes(w)), query].join(" ").trim();
+};
+
 /** The model sometimes writes its private notes as its reply: "The user said lunch, so I should recommend…" */
 export const thinksAloud = (reply: string) => /\bthe user\b|\b(I|we) (should|need to|must) (recommend|pick|select|search|call|present|respond)\b|\blet me (select|pick|present)\b/i.test(reply);
 
@@ -203,6 +213,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   let triedToAdd = false;
   let sawOrder = false; // a tool confirmed an order in this turn, so the reply may talk about it
   let stopSearching = false; // the model repeated a search, so it no longer gets that tool in this turn
+  const log: string[] = []; // each tool and how it ended, for our own logs
   const done = new Set<string>(); // calls already made since the cart last changed
   const retried = new Set<string>(); // calls that got their one second chance after a failure on our side
   // Confirmation ids the user hasn't had a chance to answer yet, because they were shown or refused in this same turn.
@@ -271,6 +282,11 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     if (!corrected.has("total") && (cartChanged || showedBill) && cart.items.length && !cart.group && prices(reply).length && !prices(reply).includes(cart.total)) {
       return { name: "total", tell: `The cart's total is ₹${cart.total}. Correct your reply.` };
     }
+    // Every price must come from somewhere: a tool, the cart, the profile or an earlier message.
+    const sources = JSON.stringify([system, ...history, ...turn]);
+    if (!corrected.has("price") && usage.tool_calls && prices(reply).some((p) => !sources.includes(String(p)))) {
+      return { name: "price", tell: "A price in that reply is not in any tool result. Correct it, using only prices the tools returned. If it is a sum you worked out, leave it out." };
+    }
     if (!sawOrder && saysOrdered(reply)) {
       return { name: "order", tell: "No tool has placed, cancelled or tracked an order in this turn, so you can't say that. If the user's newest message says yes to a preview, call place_order now. If they asked about an order, call track_order. Otherwise tell them that nothing is ordered yet." };
     }
@@ -319,6 +335,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
           const started = Date.now();
           const { ok, result } = await callTool("preview_order", {});
           usage.tool_calls++;
+          log.push(`preview_order: ${result.error ?? "ok"} (automatic)`);
           yield { type: "tool_end", id: call.id, name: "preview_order", ok, ms: Date.now() - started, result };
           turn.push({ role: "assistant", content: "", tool_calls: [call] }, { role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         }
@@ -342,6 +359,8 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
         }
         if (call.function.name === "search_restaurants" && !broken) {
           args.query = withNeeds(text, String(args.query ?? ""));
+          // Only the first search. After that, the model may look for alternatives.
+          if (!log.some((l) => l.startsWith("search_restaurants"))) args.query = withAskedFood(text, String(args.query), user.allergens);
           call.function.arguments = JSON.stringify(args);
         }
         const started = Date.now();
@@ -350,6 +369,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
           ? { ok: false, result: { error: "INVALID_JSON", message: "The arguments were not valid JSON, so nothing was done. Send the call again." } }
           : await callTool(call.function.name, args);
         usage.tool_calls++;
+        log.push(`${call.function.name}: ${result.error ?? "ok"}`);
         yield { type: "tool_end", id: call.id, name: call.function.name, ok, ms: Date.now() - started, result };
         results.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       }
@@ -369,5 +389,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
 
   const insert = db.prepare("INSERT INTO chat_messages (user_id, message, created_at) VALUES (?,?,?)");
   await db.batch(turn.map((m) => insert.bind(user.id, JSON.stringify(m), Date.now())));
+  // Enough to explain a bad turn later. Never what the user wrote, or who they are.
+  console.log(JSON.stringify({ event: "turn", ...usage, tools: log, sent_back: [...corrected] }));
   yield { type: "done", usage };
 }

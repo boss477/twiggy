@@ -34,17 +34,19 @@ export function unverifiableAllergens(user: Pick<User, "allergens">): string[] {
   return user.allergens.filter((a) => !KNOWN_ALLERGENS.includes(a));
 }
 
-/** Why this user may not have this dish, or null if it is safe. */
+/** Every reason this user may not have this dish, or null if it is safe. */
 export function blockedReason(user: Pick<User, "diet" | "allergens">, dish: Dish): string | null {
+  const reasons: string[] = [];
   const hits = dish.allergens.filter((a) => user.allergens.includes(a));
-  if (hits.length) return `contains ${hits.join(", ")}, which the user is allergic to`;
+  if (hits.length) reasons.push(`contains ${hits.join(", ")}, which the user is allergic to`);
   const dietOk = {
     nonveg: true,
     eggetarian: dish.veg_type !== "nonveg",
     veg: dish.veg_type === "veg",
     jain: dish.veg_type === "veg" && dish.jain_friendly,
   }[user.diet];
-  return dietOk ? null : `does not fit the user's ${user.diet} diet`;
+  if (!dietOk) reasons.push(`does not fit the user's ${user.diet} diet`);
+  return reasons.join(", and ") || null;
 }
 
 // ---------- Spending ----------

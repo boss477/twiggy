@@ -157,8 +157,8 @@ async function readCart(db: D1Database, user: User) {
   const restaurant = lines.length ? await getRestaurant(db, lines[0].dish.restaurant_id) : null;
   const total = lines.reduce((sum, l) => sum + l.dish.price * l.quantity, 0);
   const eta = restaurant && Math.max(...lines.map((l) => l.dish.prep_minutes)) + travelMinutes(restaurant, user);
-  // Any change to people, dishes, quantities or prices changes this string, which invalidates older confirmations.
-  const snapshot = JSON.stringify(lines.map((l) => [l.eater.id, l.dish.id, l.quantity, l.dish.price]));
+  // Any change to the address, people, dishes, quantities or prices changes this string, which invalidates older confirmations.
+  const snapshot = JSON.stringify([user.address, ...lines.map((l) => [l.eater.id, l.dish.id, l.quantity, l.dish.price])]);
   return { group, lines, restaurant, total, eta, snapshot };
 }
 
@@ -292,7 +292,7 @@ export async function placeOrder(db: D1Database, user: User, confirmationId: str
 
   const cart = await checkedCart(db, user);
   if (cart.snapshot !== confirmation.cart_snapshot) {
-    throw new RuleError("CART_CHANGED", "The cart changed after the preview. Call preview_order again and show the user the new total.");
+    throw new RuleError("CART_CHANGED", "The cart or the delivery address changed after the preview. Call preview_order again and show the user the new total and address.");
   }
 
   // The first attempt is always refused, even with confirm_again=true, so an agent can't skip the second question.

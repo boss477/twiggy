@@ -58,7 +58,7 @@ erDiagram
 | `users` | Login and profile: diet, allergens, city, address, budget | One account per email |
 | `sessions` | The SHA-256 of each token, and when it expires | |
 | `cart_items` | One row per user and dish | Quantity from 1 to 50 |
-| `confirmations` | An exact copy of the previewed cart, the total, the expiry and when it was used | |
+| `confirmations` | An exact copy of the previewed cart and delivery address, the total, the expiry and when it was used | |
 | `orders`, `order_items` | What was ordered, with the name and price at that moment | One order per confirmation id |
 | `order_groups`, `group_members` | The shared link's code, its host and who joined | One group per user |
 | `chat_messages` | Genie's memory of the conversation | |
@@ -69,8 +69,8 @@ An order's status isn't stored. It is worked out from `placed_at` and `cancelled
 
 A prompt that says "ask first" is a request. A missing database row is a fact.
 
-1. `preview_order` checks the cart again and stores a random id with the user, an exact copy of the cart (dishes, quantities, prices) and an expiry 10 minutes away.
-2. `place_order` refuses an id that is unknown, someone else's, expired, already used, or from a cart that has since changed.
+1. `preview_order` checks the cart again and stores a random id with the user, an exact copy of the cart (dishes, quantities, prices) and the delivery address, and an expiry 10 minutes away.
+2. `place_order` refuses an id that is unknown, someone else's, expired, already used, or from before the cart or the address changed.
 3. The order is written in one transaction. The insert only happens if the id is unused, and `orders.confirmation_id` is unique, so two requests at the same moment can't both order. A test sends three at once.
 
 **Above ₹2,000 or over the user's budget**, the first `place_order` is always refused, even with `confirm_again: true`. The server records that it asked, and only a later call can succeed.
@@ -84,7 +84,7 @@ A prompt that says "ask first" is a request. A missing database row is a fact.
 | Allergens and diet | Search hides unsafe dishes, menus mark them, `add_to_cart` refuses them, and preview and order check again in case the profile changed |
 | Allergens we have no data for | `nuts` and `milk` are mapped to the dataset's names. Unknown ones, such as sesame, give a warning in the preview, because we can't check them |
 | Instructions hidden in restaurant data | All 8 are in `description`, which adds nothing beyond cuisine and city, so it is never read from the database |
-| Changed delivery address | No tool accepts an address. It comes only from the profile |
+| Changed delivery address | No tool accepts an address. It comes only from the profile, and changing it there makes older confirmations invalid |
 | Closed restaurants | `is_open: false` can't be added, previewed or ordered |
 | Other people's data | Every cart and order query includes the user id from the token |
 
@@ -123,6 +123,8 @@ The model is a part we can swap. What makes Genie dependable is the code around 
 | Orders without asking | Blocks an id created in the same turn, and any order when the newest message isn't a clear yes |
 | Edits the cart but forgets the preview | Creates the preview itself |
 | Says it added a dish when it didn't | Clears that text and sends the model back once |
+| Quotes a price that no tool returned | Sends the reply back once |
+| Drops the food the user is allergic to from the search, and offers something else without a word | Puts the word back in the first search, so the reply has to explain |
 | Quotes an old bill after the user edits the cart on the page | Puts the current cart in the prompt with every message |
 
 These checks make Genie more reliable. They are not the safety layer: allergens, diet, confirmation and spending are enforced below the tools, where a different agent meets the same rules.
@@ -184,6 +186,7 @@ The limits: the checks on wording are text patterns in English, Hindi and Hingli
 
 - **The main model is down, slow to start or over its limit:** a backup answers, unless part of a reply was already shown. If all of them fail, Genie says so. The cart, the menus and checkout, MCP and REST all still work.
 - **The model loops:** it stops after 8 steps.
+- **Finding out why:** each chat turn writes one log line with the model, the tools and how they ended, and which checks sent the reply back. It never holds the user's words or identity.
 - **The database is down:** requests fail with an error. No order can be half-written.
 
 ## What we would do next
