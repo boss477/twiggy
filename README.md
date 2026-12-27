@@ -105,7 +105,7 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 | What failed | Why | Fix |
 |---|---|---|
 | An order could go to an address the user never confirmed: preview for address A, change the profile to B, order with the same id | The confirmation held a copy of the cart, but not of the address. Found by testing it by hand, not by our evals | The address is part of the copy, so the old id is refused |
-| A "yes" got the bill again instead of an order, once in 52 chats | The model dropped four characters while copying a 36-character confirmation id, so the server refused it | The id is now 13 characters after `conf_` |
+| A "yes" got the bill again instead of an order, once in 52 chats | The model dropped part of the id while copying a 36-character confirmation id, so the server refused it | The id is now 13 characters after `conf_` |
 | "egg fried rice please" from a user allergic to egg put another fried rice in the cart, without saying why, in 2 of 9 tries | The model left "egg" out of its search | The code keeps that word in the first search. After that, 0 of 12 |
 | If the database failed for a moment, Genie's second try was refused as a repeat | Failed calls counted as already done | The same call may be tried once more, except `add_to_cart`, which could add a dish twice |
 | Genie offered a ₹272 dosa while the cart held a ₹409 idli, and "yes" ordered the idli | The confirmation id was valid for the cart, but the yes was about another dish. Found in a real chat, not by our evals | A yes is refused if Genie's last message gave prices and none of them belongs to the cart |
@@ -176,7 +176,7 @@ This is a solo project built with heavy use of AI. Claude (Opus 5.6, in Claude C
 
 | Part | What AI did | What I decided or found | How it was checked |
 |---|---|---|---|
-| API, MCP server, guardrails | Wrote them from the brief | | Server tests on every push |
+| API, MCP server, guardrails | Wrote them from the brief | Reported that an order could go to an address changed after the preview | Server tests on every push |
 | Genie | Wrote the loop, prompt and checks | Loose requests should get recommendations, not a filled cart. Saw its private notes leak into a "lunch" reply | Evals, and a fake model that misbehaves on purpose |
 | Web page | Wrote it | A home screen in the style of food apps, order icons, the Genie logo, meals by time of day | Browser checks and an accessibility scan |
 | Voice | Wrote it twice | Found that the first version did nothing at all | Recorded speech in Chrome and Edge |
