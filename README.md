@@ -6,6 +6,34 @@ Order food by saying what you want, from Twiggy's own chat or from any assistant
 - **MCP server:** `https://twiggy-genie.iidaworkzz.workers.dev/mcp`
 - **Design and trade-offs:** [ARCHITECTURE.md](ARCHITECTURE.md), including the [two harnesses](ARCHITECTURE.md#harness-engineering) that run Genie and test it
 
+## Test logins
+
+No shared password is needed. Each of these gives you your own user:
+
+- **One click:** "Try it without an account" on the web app. The user is vegetarian, allergic to peanuts and in Bengaluru.
+- **Your own account:** sign up with any email. No verification email is sent.
+- **A token for MCP or tests:** `POST /api/eval/token`, shown below.
+
+## Feature status
+
+| | Feature | Status | Where |
+|---|---|---|---|
+| M1 | Sign up, log in, profile, separate carts and orders per user | Done | `src/auth.ts`, `test/accounts.test.ts` |
+| M2 | Search filters, delivery time, carts, order lifecycle, closed restaurants | Done. The lifecycle is simulated | `src/commerce.ts`, `src/rules.ts` |
+| M3 | MCP server with 8 typed tools and a token per user | Done | `src/mcp.ts`, `test/mcp.test.ts` |
+| M4 | Genie: several turns, one clarifying question, preview and a "yes" | Done. Phrasing varies a little, because a model writes it | `src/agent.ts`, `test/agent.test.ts` |
+| M5 | Guardrails in code | Done | `src/rules.ts`, `test/rules.test.ts` |
+| M6 | Evals | Done: all 40 sample intents and 12 of our own cases | `scripts/eval.ts`, [results](evals/results.md) |
+| G1 | Streaming replies with a tool trace | Done | `public/app.js` |
+| G2 | Preference memory from past orders | Done. It counts, and needs three orders for a taste | `tasteOf` in `src/rules.ts` |
+| G3 | Live tracking in the chat | Done, over SSE. The rider is simulated | `src/index.ts`, `public/map.js` |
+| Bonus | Voice in and out | Done. Tested in Chrome and Edge | `src/speech.ts`, `public/voice.js` |
+| Bonus | Hinglish and Hindi | Done | `src/hindi.ts`, `test/hindi.test.ts` |
+| Bonus | Group orders from a shared link | Done. A friend's change shows up to 4 seconds late | `src/group.ts`, `test/group.test.ts` |
+| Bonus | Suggestions by time of day and weather | Done | `src/weather.ts` |
+
+**Not built:** OAuth for MCP, address lookup (every user is placed at their city's centre), and payments.
+
 ## Connect an MCP client
 
 1. Get a test token. No key or account is needed. Each call creates a new test user with the profile you send, and returns `{"token": "..."}`. A token only reaches that user's own data and lasts 60 days, so never commit or share one:
@@ -101,9 +129,10 @@ Every case is in [evals/results.md](evals/results.md). The script plays the user
 
 ## Run it locally
 
-You need Node 22 or newer and a free Cloudflare account, because Genie's backup model runs on Workers AI. For the main model, put `LLM_API_KEY=<your NVIDIA key>` in `.dev.vars`. Without it, Genie uses only the backup.
+You need Node 22 or newer and a free Cloudflare account, because Genie's backup model runs on Workers AI. For the main model, copy the example file and put your NVIDIA key in it. Without a key, Genie uses only the backup.
 
 ```bash
+cp .env.example .dev.vars   # then fill in LLM_API_KEY. Git ignores .dev.vars
 npm install
 npx wrangler login
 npm run db:local     # create and seed the local database
@@ -136,3 +165,22 @@ To test the live site, set `BASE_URL=https://twiggy-genie.iidaworkzz.workers.dev
 - Photos of all 46 dishes from Wikimedia Commons, credited on [/credits](https://twiggy-genie.iidaworkzz.workers.dev/credits)
 - Works by keyboard and on phones down to 320 px wide. An axe scan of every main screen found no problems
 - Suggestions that know the time of day and the weather. On a rainy, very hot or cold day the chat offers one extra starter, such as "Something hot and spicy for this rain". Weather comes from [Open-Meteo](https://open-meteo.com), which only gets the city centre's coordinates. If it is slow or down, there is no suggestion and nothing else changes
+
+## AI usage log
+
+This is a solo project built with heavy use of AI. Claude (Opus 5.6, in Claude Code) wrote most of the code, tests and documentation from the brief and my instructions. Every commit it helped with carries a `Co-Authored-By` line.
+
+| Part | What AI did | What I decided or found | How it was checked |
+|---|---|---|---|
+| API, MCP server, guardrails | Wrote them from the brief | | Server tests on every push |
+| Genie | Wrote the loop, prompt and checks | Loose requests should get recommendations, not a filled cart. Saw its private notes leak into a "lunch" reply | Evals, and a fake model that misbehaves on purpose |
+| Web page | Wrote it | A home screen in the style of food apps, order icons, the Genie logo, meals by time of day | Browser checks and an accessibility scan |
+| Voice | Wrote it twice | Found that the first version did nothing at all | Recorded speech in Chrome and Edge |
+| Photos | Searched and cropped them | Chose Wikimedia Commons, so every photo can be credited | Listed on `/credits` |
+| Models | Set up the fallback order | Chose NVIDIA as the main provider. Asked to try a small decision model | It got 22 of 30 new messages right and Genie got 25, so it wasn't added |
+
+**Where AI was wrong:** the table under [Eval results](#eval-results) lists each failure and its fix.
+
+**AI inside the product:** Nemotron 3.5 (Super, then Lightning) and Gemma 4 write Genie's replies, and Whisper turns speech into text.
+
+**Where AI is not used:** allergies, diet, spending limits, the confirmation id, prices and delivery time are plain code. A model can't change them.

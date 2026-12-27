@@ -30,6 +30,41 @@ One Cloudflare Worker serves all of it. It passes chat, MCP and live tracking to
 | `src/index.ts` | HTTP routes |
 | `public/` | The web page, in plain JavaScript modules with no build step: `app.js` (chat, cart), `browse.js` (restaurants, checkout), `group.js` (group orders), `voice.js` (recording and reading aloud), `art.js` (dish pictures), `map.js` (tracking map), `picks.js` (which dishes a reply names) |
 
+## Data model
+
+One D1 (SQLite) database. The full definition is in [schema.sql](schema.sql).
+
+```mermaid
+erDiagram
+  users ||--o{ sessions : "logs in with"
+  users ||--o{ cart_items : "has in cart"
+  users ||--o{ confirmations : "previews"
+  users ||--o{ orders : "places"
+  users ||--o{ chat_messages : "writes"
+  users ||--o| order_groups : "hosts"
+  users ||--o| group_members : "joins as"
+  order_groups ||--|{ group_members : "includes"
+  restaurants ||--|{ dishes : "serves"
+  restaurants ||--o{ orders : "receives"
+  dishes ||--o{ cart_items : "is in"
+  dishes ||--o{ order_items : "is in"
+  confirmations ||--o| orders : "allows one"
+  orders ||--|{ order_items : "contains"
+```
+
+| Table | Holds | Rule the database itself enforces |
+|---|---|---|
+| `restaurants`, `dishes` | The dataset, with its original ids | `veg_type` is veg, egg or nonveg |
+| `users` | Login and profile: diet, allergens, city, address, budget | One account per email |
+| `sessions` | The SHA-256 of each token, and when it expires | |
+| `cart_items` | One row per user and dish | Quantity from 1 to 50 |
+| `confirmations` | An exact copy of the previewed cart, the total, the expiry and when it was used | |
+| `orders`, `order_items` | What was ordered, with the name and price at that moment | One order per confirmation id |
+| `order_groups`, `group_members` | The shared link's code, its host and who joined | One group per user |
+| `chat_messages` | Genie's memory of the conversation | |
+
+An order's status isn't stored. It is worked out from `placed_at` and `cancelled_at`.
+
 ## Why the confirmation id lives in code
 
 A prompt that says "ask first" is a request. A missing database row is a fact.
