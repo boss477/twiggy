@@ -204,6 +204,7 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
   let sawOrder = false; // a tool confirmed an order in this turn, so the reply may talk about it
   let stopSearching = false; // the model repeated a search, so it no longer gets that tool in this turn
   const done = new Set<string>(); // calls already made since the cart last changed
+  const retried = new Set<string>(); // calls that got their one second chance after a failure on our side
   // Confirmation ids the user hasn't had a chance to answer yet, because they were shown or refused in this same turn.
   const awaitingUser = new Set<string>();
 
@@ -230,10 +231,12 @@ export async function* runTurn(env: LlmEnv, db: D1Database, user: User, text: st
     const response: any = await client.callTool({ name, arguments: args });
     if (name === "add_to_cart") triedToAdd = true;
     if (name === "add_to_cart" && !response.isError) done.clear();
-    done.add(call);
     if (["place_order", "track_order", "cancel_order"].includes(name)) sawOrder = !response.isError;
     let result: any;
     try { result = JSON.parse(response.content[0].text); } catch { result = { error: "INVALID_ARGUMENTS", message: response.content[0].text }; }
+    // Adding a dish isn't tried again, because the first try may have worked and the user would get two.
+    if (result.error === "TEMPORARY_ERROR" && name !== "add_to_cart" && !retried.has(call)) retried.add(call);
+    else done.add(call);
     if (result.confirmation_id) awaitingUser.add(result.confirmation_id);
     if (name === "add_to_cart" && !response.isError) {
       cartChanged = true;

@@ -39,14 +39,16 @@ const order = z.object({
 /** Some models send null for fields they don't use, so null counts as "not given". */
 const maybe = <T extends z.ZodType>(schema: T) => schema.nullish().transform((value) => value ?? undefined);
 
-/** Runs a commerce function. A broken rule becomes a tool error the agent can read and act on. */
+/** Runs a commerce function. A broken rule, or a failure on our side, becomes a tool error the agent can read and act on. */
 async function run(work: () => Promise<Record<string, unknown>>) {
   try {
     const data = await work();
     return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data };
   } catch (error) {
-    if (!(error instanceof RuleError)) throw error;
-    return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ error: error.code, message: error.message }) }] };
+    if (!(error instanceof RuleError)) console.error("tool failed:", error); // the details stay in our logs
+    const { code, message } = error instanceof RuleError ? error
+      : { code: "TEMPORARY_ERROR", message: "Something failed on Twiggy's side, so this may not have worked. Try once more. After a change, check view_cart or track_order first." };
+    return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ error: code, message }) }] };
   }
 }
 

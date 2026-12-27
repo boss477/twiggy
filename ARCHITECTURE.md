@@ -143,7 +143,7 @@ These checks make Genie more reliable. They are not the safety layer: allergens,
 | 3. False completion | "Your order is placed" is removed unless a tool confirmed it in that turn. If the model insists, the code answers instead (new) |
 | 4. Invented tool calls | An unknown tool returns an error. Arguments that aren't valid JSON are refused, not replaced with guesses (new) |
 | 5. Wrong tool, right confidence | A question about ingredients needs a look at the menu. Ordering needs a preview and a clear yes |
-| 6. Unhandled tool errors | Each broken rule has a code and a message that says what to do next |
+| 6. Unhandled tool errors | Each broken rule has a code and a message that says what to do next. If our side fails, the same call may be tried once more, except `add_to_cart`, which could add a dish twice |
 | 7. Context overflow | The last 40 messages are kept, and older tool results are shortened |
 | 8. Cascading errors | Preview and order check everything again from the database, so an early mistake can't reach the order |
 | 9. Infinite loops | A repeated identical call is refused, which also stops a dish being added twice (new, two tests). After a repeated search, the model loses the search tool for that turn. A turn ends after 8 steps |

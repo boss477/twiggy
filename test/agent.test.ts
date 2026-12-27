@@ -19,6 +19,8 @@ const realFetch = globalThis.fetch;
 let local: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
 let db: D1Database;
 let script: Reply[] = [];
+let failures = 0; // how many of the next database batches fail
+const flaky = { prepare: (sql: string) => db.prepare(sql), batch: (all: D1PreparedStatement[]) => (failures-- > 0 ? Promise.reject(new Error("D1_ERROR: connection lost")) : db.batch(all)) } as D1Database;
 let asked: any[] = [];
 
 before(async () => {
@@ -37,6 +39,7 @@ before(async () => {
 });
 beforeEach(async () => {
   asked = [];
+  failures = 0;
   for (const table of ["cart_items", "chat_messages", "order_items", "orders", "confirmations"]) await db.prepare(`DELETE FROM ${table}`).run();
 });
 after(async () => { globalThis.fetch = realFetch; await local.dispose(); });
@@ -46,7 +49,7 @@ async function genie(message: string, ...replies: Reply[]) {
   script = replies;
   const events: GenieEvent[] = [];
   let said = "";
-  for await (const event of runTurn(env, db, user, message)) {
+  for await (const event of runTurn(env, flaky, user, message)) {
     events.push(event);
     if (event.type === "text") said += event.text;
     if (event.type === "retract") said = "";
@@ -173,6 +176,23 @@ test("invents a tool: it gets an error and can carry on", async () => {
 test("sends broken arguments: the tool doesn't run with guessed ones", async () => {
   const { tools } = await genie("find a dosa", { calls: [["search_restaurants", '{"query":"dos']] }, { text: "Something went wrong." });
   assert.equal(tools[0].result.error, "INVALID_JSON");
+});
+
+test("the database fails for a moment: the same call may be tried once more, and no more than that", async () => {
+  const search: Reply = { calls: [["search_restaurants", { query: "dosa" }]] };
+  failures = 1;
+  const once = await genie("masala dosa?", search, search, { text: "Which one would you like?" });
+  assert.deepEqual(once.tools.map((t) => t.result.error ?? "ok"), ["TEMPORARY_ERROR", "ok"]);
+  assert.ok(!JSON.stringify(once.tools).includes("D1_ERROR"));
+  failures = 2;
+  const down = await genie("masala dosa?", search, search, search, { text: "Search isn't working right now. Please try again soon." });
+  assert.deepEqual(down.tools.map((t) => t.result.error), ["TEMPORARY_ERROR", "TEMPORARY_ERROR", "REPEATED_CALL"]);
+});
+
+test("several tool calls in one reply: they run in order, and each gets its own result", async () => {
+  const { tools } = await genie("order it", { calls: [["add_to_cart", { dish_id: dish.id }], ["preview_order", {}]] }, { text: `Your total is ₹${dish.price}. Say yes to order.` });
+  assert.deepEqual(tools.map((t) => [t.name, t.ok]), [["add_to_cart", true], ["preview_order", true]]);
+  assert.equal(tools[1].result.total, dish.price);
 });
 
 test("adds the same dish twice in one turn: the cart gets one", async () => {
